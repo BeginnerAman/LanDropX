@@ -3,11 +3,13 @@
 ## §1. Package Structure (`:app` Single Module)
 Root package: `com.landropx.app`
 - `core/network/` — `LocalNetworkMonitor`, `LocalNetworkState`, RFC 1918 interface enumerator, band/link speed detector.
-- `core/protocol/` — QR payload codec, control frame encoder/decoder, session handshake & role-swap negotiation, manifest & resume schemas.
+- `core/protocol/` — QR payload codec, control frame encoder/decoder (incl. additive `0x50 TEXT_SYNC` in Phase 6), session handshake & role-swap negotiation, manifest & resume schemas.
 - `core/transfer/` — `TransferEngine`, `ZeroCopySender`, `AdaptiveChunkCopier`, `MultiStreamCoordinator`, `SocketRegistry`, `Crc32Calculator`, `TransferSessionState`.
-- `core/storage/` — `StorageSpaceChecker`, `MediaStoreTargetWriter`, `LegacyFileTargetWriter`, `ResumeJournal`, `InstalledAppsRepository`, `FileUriResolver`.
+- `core/storage/` — `StorageSpaceChecker`, `MediaStoreTargetWriter`, `LegacyFileTargetWriter`, `ResumeJournal`, `InstalledAppsRepository`, `FileUriResolver`, `AppIconLruCache` (Phase 5).
+- `core/http/` — Custom coroutine HTTP/1.1 LAN server (`LocalHttpServer`), `MultipartStreamParser`, HTTP `Range` (`206`) responder, laptop QR pairing token guard (Phase 6).
+- `core/smarttext/` — `SmartTextEntityDetector` (ReDoS-safe regexes), `SmartTextSyncManager` (<= 16 KB TCP + `/api/text` state) (Phase 6).
 - `service/` — `TransferForegroundService` (`dataSync`), wake-lock guard, throttled notification controller, Cancel `PendingIntent` receiver.
-- `ui/` — `theme/`, `components/` (Liquid Glass cards, Lucide icons, opaque modals), `screens/` (`home`, `picker`, `connect`, `transfer`, `complete`), `ads/` (`AdSlotController`, Phase 4).
+- `ui/` — `theme/`, `components/` (Liquid Glass cards, Lucide icons, opaque modals, async icon/thumbnail loaders), `screens/` (`home`, `picker`, `connect`, `transfer`, `complete`, `laptop`, `smarttext`), `ads/` (`AdSlotController`, Phase 4).
 - `di/` — Lightweight manual `AppContainer` + `ViewModelProvider.Factory` (zero Hilt/Dagger).
 
 ## §2. Offline-First Wi-Fi & Tablet Detection Engine
@@ -138,3 +140,38 @@ Length-prefixed binary frames over control socket (`[4B length][1B frameType][pa
 - **1-Tap Post-Receive Actions:**
   - `.apk` files: Check `packageManager.canRequestPackageInstalls()` (API 26+); launch `Intent.ACTION_INSTALL_PACKAGE` / `ACTION_VIEW` (`application/vnd.android.package-archive`) with `FLAG_GRANT_READ_URI_PERMISSION`.
   - Media/Docs: Launch `Intent.ACTION_VIEW` with item `Uri` + MIME type + `FLAG_GRANT_READ_URI_PERMISSION` inside `try/catch (ActivityNotFoundException)` fallback toast/banner.
+
+## §7. Phase 5 — Feather-Light Scroll & Async Icon/Thumbnail Architecture
+- **Immutable Pre-Formatted List Models:** All scrolling row models across the **Installed App (`.apk`) picker**, **File/Queue list**, and **Transfer Complete file list** MUST be annotated `@Immutable`, carry stable IDs (`packageName`, `itemId`, `uriString`), and pre-compute formatted display strings (byte size labels, badges, MIME labels) outside Compose item slots so scroll passes perform zero string-formatting allocations.
+- **Bounded Async Icon & Thumbnail Cache (`AppIconLruCache`):**
+  - Maintain a thread-safe bounded `android.util.LruCache<String, ImageBitmap>` keyed by `"<id>@<targetPx>"` sized for lightweight footprint (e.g., max ~4–6 MB or ~120 entries at exact `48.dp` display pixel dimensions).
+  - Decode `PackageManager.getApplicationIcon()` and media thumbnails (`ContentResolver.loadThumbnail` / downsampled `BitmapFactory`) strictly on `Dispatchers.IO`, downsampled to target `px` before wrapping as `ImageBitmap`.
+  - Composables observe cached `ImageBitmap?` asynchronously via `produceState` / `LaunchedEffect(key)` with an instant flat placeholder vector — NEVER block Main thread or decode bitmaps synchronously during composition/scroll.
+- **List Stability & Zero-Regression Boundary:** Every `LazyColumn` / `LazyRow` uses explicit `key` and `contentType`. Phase 5 touches UI row models, Compose lists, and async icon/thumbnail caching only — `TransferEngine`, `WireProtocol`, `.part` resume, and `ZeroCopySender` remain untouched.
+
+## §8. Phase 6A — Zero-Install Laptop Browser HTTP/1.1 Engine
+- **Lightweight Coroutine HTTP/1.1 Server (`LocalHttpServer`):**
+  - Pure Kotlin `ServerSocket` + coroutine per-connection dispatcher (`Dispatchers.IO`) using `SocketRegistry`-style active socket tracking so stopping the server or tapping **Cancel** closes all active client sockets immediately (zero Ktor/Netty).
+  - Binds to local Wi-Fi/Hotspot LAN on port `8080` with deterministic auto-stepping across `8081..8099` if occupied; advertised URL uses active RFC 1918 IPv4 from `LocalNetworkMonitor`.
+- **Zero-CDN Self-Contained Web App (`assets/web/index.html`):**
+  - Served at `GET /` as a single self-contained Dark Liquid Glass HTML/CSS/JS document with inline Lucide SVGs and zero external network/CDN calls.
+  - Embeds a lightweight pure-JS offline QR matrix renderer so when session pairing/approval is needed, the QR code displays directly on the **Laptop browser screen** for the **Phone camera** to scan (never requiring a laptop webcam).
+- **Phone-Scan Pairing & Approval Flow:**
+  - Laptop browser requests or displays a short-lived local pairing token/QR (`landropx-web://pair?ip=...&port=...&token=...`) when approval mode is active. Phone's `Scan Laptop QR` action validates the token locally to mark that browser session approved (also supporting direct URL + optional one-tap on-screen Allow prompt).
+- **Unified Laptop Endpoints:**
+  - `GET /` -> `assets/web/index.html` (`Content-Type: text/html; charset=utf-8`).
+  - `GET /api/info` -> Lightweight JSON describing device model/name, active upload/download status, shared download catalog, and storage availability.
+  - `POST /api/upload` (**Send to Phone**): Streaming `MultipartStreamParser` scans multipart boundaries directly from buffered `InputStream` using a reusable `64 KB` buffer (zero whole-file RAM buffering) and writes sequentially into `MediaStoreTargetWriter` / `LegacyFileTargetWriter` `.part` targets before finalizing cleanly. Canceling on Phone or aborting in browser triggers immediate socket closure and `.part` cleanup.
+  - `GET /api/files` & `GET /api/download/{id}` (**Receive from Phone**): Lists phone-offered files and serves file bytes via zero-copy/channel or buffered streaming with full `Accept-Ranges: bytes` and HTTP `206 Partial Content` (`Content-Range: bytes start-end/total`) support so laptop browsers pause/resume downloads reliably.
+
+## §9. Phase 6B — Uncluttered Smart Text Sync & ReDoS-Safe Regex
+- **Dual Local Sync Path (`SmartTextSyncManager`):**
+  - Keeps latest shared text snippets in memory (`StateFlow`, strictly bounded `<= 16 KB` UTF-8 per entry; oversized payloads rejected cleanly).
+  - **Phone-to-Phone TCP:** Uses an additive `WireProtocol` control frame (`0x50 TEXT_SYNC`) without disrupting active or future file transfers.
+  - **Laptop Browser HTTP:** Exposes `GET /api/text` (current note JSON) and `POST /api/text` (updates note, returns `413` above `16 KB`).
+- **Pure-Kotlin ReDoS-Safe Detector (`SmartTextEntityDetector`):**
+  - Runs offline in pure Kotlin with simple, linear-time regex patterns (no nested quantifiers, bounded input `<= 16 KB`, zero ML/AI dependencies):
+    - **OTP:** Word-bounded `4–8` digit verification codes matched only with clear OTP/code context or short standalone code tokens (avoiding false positives on dates/prices/long tracking IDs) -> `Copy OTP` pill.
+    - **Phone Number:** Dialable phone patterns (`7–15` digits, optional leading `+` and simple separators) -> `Call` pill opening `Intent(Intent.ACTION_DIAL, Uri.parse("tel:<sanitized>"))` (NEVER `ACTION_CALL`).
+    - **HTTP/HTTPS URL:** Bounded `https?://[^\s<>"']+` (trimmed trailing punctuation) -> `Open Link` pill opening `Intent(Intent.ACTION_VIEW, Uri.parse(url))` inside `runCatching`.
+  - **Strict No-Clutter Rule:** Plain text with no detected entities produces an empty pill list and renders **zero** action chips.

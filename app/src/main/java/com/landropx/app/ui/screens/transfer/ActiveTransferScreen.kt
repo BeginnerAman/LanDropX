@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,16 @@ import com.landropx.app.ui.screens.picker.categoryIconRes
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
 import java.util.Locale
+
+private val PillFullShape = RoundedCornerShape(999.dp)
+private val ActionButtonShape = RoundedCornerShape(14.dp)
+private val AddFilesShape = RoundedCornerShape(12.dp)
+private val QueueRowModifier = Modifier
+    .fillMaxWidth()
+    .padding(vertical = 2.dp)
+private val QueueCategoryIconModifier = Modifier.size(18.dp)
+private val QueueSkipButtonModifier = Modifier.size(32.dp)
+private val QueueSkipIconModifier = Modifier.size(16.dp)
 
 @Composable
 fun ActiveTransferScreen(
@@ -118,7 +129,7 @@ fun ActiveTransferScreen(
                     ) {
                         if (state.isPaused) {
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = PillFullShape,
                                 color = LanDropColors.AccentWarningSubtle,
                                 border = BorderStroke(1.dp, LanDropColors.AccentWarning.copy(alpha = 0.45f)),
                             ) {
@@ -133,7 +144,7 @@ fun ActiveTransferScreen(
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
+                            shape = PillFullShape,
                             color = LanDropColors.AccentPrimarySubtle,
                             border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.35f)),
                         ) {
@@ -199,7 +210,7 @@ fun ActiveTransferScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)
-                                .clip(RoundedCornerShape(999.dp)),
+                                .clip(PillFullShape),
                             color = if (state.isPaused) LanDropColors.AccentWarning else LanDropColors.AccentPrimary,
                             trackColor = LanDropColors.CanvasBg,
                             strokeCap = StrokeCap.Round,
@@ -314,7 +325,7 @@ fun ActiveTransferScreen(
                             if (state.role == TransferRole.SENDER) {
                                 OutlinedButton(
                                     onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = AddFilesShape,
                                     border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.45f)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.height(34.dp),
@@ -342,10 +353,14 @@ fun ActiveTransferScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = 4.dp),
                         ) {
-                            items(state.queueItems, key = { it.fileId }) { item ->
+                            items(
+                                items = state.queueItems,
+                                key = { it.fileId },
+                                contentType = { "queue_row" },
+                            ) { item ->
                                 QueueRowItem(
                                     item = item,
-                                    onSkip = { onSkipFileClick(item.fileId) },
+                                    onSkipFileClick = onSkipFileClick,
                                 )
                             }
                         }
@@ -362,7 +377,7 @@ fun ActiveTransferScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = ActionButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (state.isPaused) {
@@ -404,7 +419,7 @@ fun ActiveTransferScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = ActionButtonShape,
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = LanDropColors.AccentDangerSubtle,
@@ -435,18 +450,21 @@ fun ActiveTransferScreen(
 @Composable
 private fun QueueRowItem(
     item: TransferQueueItemState,
-    onSkip: () -> Unit,
+    onSkipFileClick: (Int) -> Unit,
 ) {
+    val activeString = stringResource(R.string.transfer_queue_active)
     val (statusLabel, statusColor) = when (item.status) {
         QueueItemStatus.PENDING -> stringResource(R.string.transfer_queue_pending) to LanDropColors.TextMuted
         QueueItemStatus.ACTIVE -> {
-            val label = if (item.sizeBytes > 0L) {
-                val pct = ((item.bytesTransferred.coerceAtMost(item.sizeBytes) * 100L) / item.sizeBytes)
-                    .toInt()
-                    .coerceIn(0, 100)
-                String.format(Locale.US, "%d%%", pct)
-            } else {
-                stringResource(R.string.transfer_queue_active)
+            val label = remember(item.sizeBytes, item.bytesTransferred, activeString) {
+                if (item.sizeBytes > 0L) {
+                    val pct = ((item.bytesTransferred.coerceAtMost(item.sizeBytes) * 100L) / item.sizeBytes)
+                        .toInt()
+                        .coerceIn(0, 100)
+                    String.format(Locale.US, "%d%%", pct)
+                } else {
+                    activeString
+                }
             }
             label to LanDropColors.AccentPrimary
         }
@@ -455,10 +473,11 @@ private fun QueueRowItem(
         QueueItemStatus.CORRUPT_CHECKSUM -> stringResource(R.string.transfer_queue_corrupt) to LanDropColors.AccentDanger
     }
 
+    val skipHandler = remember(item.fileId, onSkipFileClick) { { onSkipFileClick(item.fileId) } }
+    val metricTextStyle = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle)
+
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
+        modifier = QueueRowModifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -466,7 +485,7 @@ private fun QueueRowItem(
             painter = painterResource(categoryIconRes(item.category)),
             contentDescription = null,
             tint = statusColor,
-            modifier = Modifier.size(18.dp),
+            modifier = QueueCategoryIconModifier,
         )
         Text(
             text = item.name,
@@ -478,29 +497,29 @@ private fun QueueRowItem(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = TransferFormatters.formatBytes(item.sizeBytes),
-            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+            text = item.formattedSize,
+            style = metricTextStyle,
             color = LanDropColors.TextSecondary,
             maxLines = 1,
             softWrap = false,
         )
         Text(
             text = statusLabel,
-            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+            style = metricTextStyle,
             color = statusColor,
             maxLines = 1,
             softWrap = false,
         )
         if (item.status == QueueItemStatus.PENDING || item.status == QueueItemStatus.ACTIVE) {
             IconButton(
-                onClick = onSkip,
-                modifier = Modifier.size(32.dp),
+                onClick = skipHandler,
+                modifier = QueueSkipButtonModifier,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lucide_skip_forward),
                     contentDescription = stringResource(R.string.transfer_action_skip),
                     tint = LanDropColors.TextSecondary,
-                    modifier = Modifier.size(16.dp),
+                    modifier = QueueSkipIconModifier,
                 )
             }
         }

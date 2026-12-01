@@ -1,5 +1,6 @@
 package com.landropx.app.core.transfer
 
+import androidx.compose.runtime.Immutable
 import com.landropx.app.core.storage.PayloadCategory
 import com.landropx.app.core.storage.TransferRole
 
@@ -16,6 +17,7 @@ enum class QueueItemStatus {
     CORRUPT_CHECKSUM,
 }
 
+@Immutable
 data class TransferQueueItemState(
     val fileId: Int,
     val name: String,
@@ -23,8 +25,10 @@ data class TransferQueueItemState(
     val category: PayloadCategory,
     val status: QueueItemStatus,
     val bytesTransferred: Long = 0L,
+    val formattedSize: String = TransferFormatters.formatBytes(sizeBytes),
 )
 
+@Immutable
 data class ReceivedFileResult(
     val fileId: Int,
     val name: String,
@@ -33,11 +37,14 @@ data class ReceivedFileResult(
     val category: PayloadCategory,
     val uriString: String?,
     val directFilePath: String?,
+    val formattedSize: String = TransferFormatters.formatBytes(sizeBytes),
 )
 
+@Immutable
 sealed interface TransferSessionState {
     data object Idle : TransferSessionState
 
+    @Immutable
     data class Transferring(
         val role: TransferRole,
         val peerName: String,
@@ -58,12 +65,14 @@ sealed interface TransferSessionState {
         val inlineAlertMessage: String? = null,
     ) : TransferSessionState
 
+    @Immutable
     data class InsufficientStorage(
         val role: TransferRole,
         val requiredBytes: Long,
         val availableBytes: Long,
     ) : TransferSessionState
 
+    @Immutable
     data class Completed(
         val role: TransferRole,
         val completedFiles: Int,
@@ -76,11 +85,13 @@ sealed interface TransferSessionState {
         val corruptFiles: Int = 0,
     ) : TransferSessionState
 
+    @Immutable
     data class Cancelled(
         val role: TransferRole,
         val reason: String,
     ) : TransferSessionState
 
+    @Immutable
     data class Failed(
         val role: TransferRole,
         val message: String,

@@ -4,32 +4,30 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.os.Build
-import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.pm.PackageInfoCompat
 import com.landropx.app.core.common.DispatcherProvider
 import kotlinx.coroutines.withContext
 import java.io.File
 
+fun interface LaunchableAppsProvider {
+    suspend fun loadLaunchableApps(): List<InstalledAppEntry>
+}
+
 /**
  * Discovers launchable user apps via Play-Store-safe <queries> launcher intent
- * (zero QUERY_ALL_PACKAGES usage).
+ * (zero QUERY_ALL_PACKAGES usage) and delegates icon decoding/caching to [AppIconLruCache].
  */
 class InstalledAppsRepository(
     context: Context,
     private val dispatchers: DispatcherProvider,
-) {
+    private val iconCache: AppIconLruCache = AppIconLruCache(context, dispatchers),
+) : LaunchableAppsProvider {
     private val appContext = context.applicationContext
     private val packageManager = appContext.packageManager
-    private val iconCache = LruCache<String, ImageBitmap>(64)
 
-    suspend fun loadLaunchableApps(): List<InstalledAppEntry> = withContext(dispatchers.io) {
+    override suspend fun loadLaunchableApps(): List<InstalledAppEntry> = withContext(dispatchers.io) {
         runCatching {
             val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -88,29 +86,9 @@ class InstalledAppsRepository(
         }.getOrDefault(emptyList())
     }
 
-    suspend fun loadAppIcon(packageName: String): ImageBitmap? {
-        iconCache.get(packageName)?.let { return it }
-        return withContext(dispatchers.io) {
-            runCatching {
-                val drawable = packageManager.getApplicationIcon(packageName)
-                val bitmap = drawableToBitmap(drawable)
-                val imageBitmap = bitmap.asImageBitmap()
-                iconCache.put(packageName, imageBitmap)
-                imageBitmap
-            }.getOrNull()
-        }
-    }
+    fun getCachedAppIcon(packageName: String, targetPx: Int): ImageBitmap? =
+        iconCache.getCachedAppIcon(packageName, targetPx)
 
-    private fun drawableToBitmap(drawable: Drawable): Bitmap {
-        if (drawable is BitmapDrawable && drawable.bitmap != null) {
-            return drawable.bitmap
-        }
-        val width = drawable.intrinsicWidth.coerceIn(48, 128)
-        val height = drawable.intrinsicHeight.coerceIn(48, 128)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, canvas.width, canvas.height)
-        drawable.draw(canvas)
-        return bitmap
-    }
+    suspend fun loadAppIcon(packageName: String, targetPx: Int = 128): ImageBitmap? =
+        iconCache.loadAppIcon(packageName, targetPx)
 }

@@ -3,7 +3,7 @@ package com.landropx.app.ui.screens.picker
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,33 +33,47 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.landropx.app.R
-import com.landropx.app.core.storage.InstalledAppEntry
-import com.landropx.app.core.storage.InstalledAppsRepository
+import com.landropx.app.core.storage.AppIconLruCache
 import com.landropx.app.core.storage.OutgoingPayloadItem
 import com.landropx.app.core.storage.PayloadCategory
-import com.landropx.app.core.transfer.TransferFormatters
+import com.landropx.app.ui.components.AsyncAppIconThumb
+import com.landropx.app.ui.components.AsyncMediaThumb
+import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
 
+private val PillShape14 = RoundedCornerShape(14.dp)
+private val SelectionBadgeShape = RoundedCornerShape(8.dp)
+private val SelectedBadgeModifier = Modifier
+    .size(24.dp)
+    .background(color = LanDropColors.AccentPrimary, shape = SelectionBadgeShape)
+private val UnselectedBadgeModifier = Modifier
+    .size(24.dp)
+    .background(color = LanDropColors.GlassSurface, shape = SelectionBadgeShape)
+private val AppRowContentModifier = Modifier
+    .fillMaxWidth()
+    .padding(horizontal = 14.dp, vertical = 12.dp)
+private val FileRowContentModifier = Modifier
+    .fillMaxWidth()
+    .padding(horizontal = 14.dp, vertical = 10.dp)
+private val BadgeCheckIconModifier = Modifier.size(15.dp)
+private val RemoveIconModifier = Modifier.size(18.dp)
+
 @Composable
 fun PayloadPickerScreen(
     state: PayloadPickerUiState,
-    appsRepository: InstalledAppsRepository,
+    iconCache: AppIconLruCache,
     onBack: () -> Unit,
     onSelectTab: (PickerTab) -> Unit,
     onSearchChange: (String) -> Unit,
@@ -79,6 +93,8 @@ fun PayloadPickerScreen(
     ) { uris ->
         onUrisPicked(uris)
     }
+
+    val rowThumbPx = with(LocalDensity.current) { 40.dp.roundToPx() }
 
     LiquidGlassBackground {
         Box(
@@ -140,13 +156,16 @@ fun PayloadPickerScreen(
                     when (state.activeTab) {
                         PickerTab.APPS -> AppsTabContent(
                             state = state,
-                            appsRepository = appsRepository,
+                            iconCache = iconCache,
+                            iconPx = rowThumbPx,
                             onSearchChange = onSearchChange,
                             onToggleApp = onToggleApp,
                         )
 
                         PickerTab.FILES -> FilesTabContent(
                             state = state,
+                            iconCache = iconCache,
+                            thumbPx = rowThumbPx,
                             onPickDocuments = { filePickerLauncher.launch(arrayOf("*/*")) },
                             onPickMedia = {
                                 mediaPickerLauncher.launch(
@@ -175,7 +194,7 @@ fun PayloadPickerScreen(
                             text = stringResource(
                                 R.string.picker_selected_summary,
                                 state.totalSelectedCount,
-                                TransferFormatters.formatBytes(state.totalSelectedBytes),
+                                state.formattedSelectedSize,
                             ),
                             style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
                             maxLines = 1,
@@ -189,7 +208,7 @@ fun PayloadPickerScreen(
                         Button(
                             onClick = { onContinueToQr(state.selectedPayloads) },
                             enabled = state.totalSelectedCount > 0,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = PillShape14,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = LanDropColors.AccentPrimary,
@@ -225,15 +244,18 @@ private fun PickerTabPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val border = remember(selected) {
+        BorderStroke(
+            1.dp,
+            if (selected) LanDropColors.AccentPrimary.copy(alpha = 0.55f) else LanDropColors.GlassBorder,
+        )
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = PillShape14,
         color = if (selected) LanDropColors.AccentPrimarySubtle else LanDropColors.GlassSurface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (selected) LanDropColors.AccentPrimary.copy(alpha = 0.55f) else LanDropColors.GlassBorder,
-        ),
+        border = border,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
@@ -250,7 +272,8 @@ private fun PickerTabPill(
 @Composable
 private fun AppsTabContent(
     state: PayloadPickerUiState,
-    appsRepository: InstalledAppsRepository,
+    iconCache: AppIconLruCache,
+    iconPx: Int,
     onSearchChange: (String) -> Unit,
     onToggleApp: (String) -> Unit,
 ) {
@@ -266,7 +289,7 @@ private fun AppsTabContent(
                     color = LanDropColors.TextMuted,
                 )
             },
-            shape = RoundedCornerShape(14.dp),
+            shape = PillShape14,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = LanDropColors.TextPrimary,
                 unfocusedTextColor = LanDropColors.TextPrimary,
@@ -286,38 +309,32 @@ private fun AppsTabContent(
                 }
             }
 
-            else -> {
-                val query = state.searchQuery.trim()
-                val filtered = remember(state.installedApps, query) {
-                    if (query.isEmpty()) {
-                        state.installedApps
-                    } else {
-                        state.installedApps.filter {
-                            it.appLabel.contains(query, ignoreCase = true) ||
-                                it.packageName.contains(query, ignoreCase = true)
-                        }
-                    }
+            state.filteredApps.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.picker_no_apps),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
-                if (filtered.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.picker_no_apps),
-                            style = MaterialTheme.typography.bodyMedium,
+            }
+
+            else -> {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                ) {
+                    items(
+                        items = state.filteredApps,
+                        key = { it.entry.packageName },
+                        contentType = { "app_row" },
+                    ) { appItem ->
+                        AppEntryRow(
+                            item = appItem,
+                            selected = appItem.entry.packageName in state.selectedPackageNames,
+                            iconCache = iconCache,
+                            iconPx = iconPx,
+                            onToggleApp = onToggleApp,
                         )
-                    }
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 8.dp),
-                    ) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            AppEntryRow(
-                                entry = app,
-                                selected = app.packageName in state.selectedPackageNames,
-                                appsRepository = appsRepository,
-                                onClick = { onToggleApp(app.packageName) },
-                            )
-                        }
                     }
                 }
             }
@@ -327,55 +344,35 @@ private fun AppsTabContent(
 
 @Composable
 private fun AppEntryRow(
-    entry: InstalledAppEntry,
+    item: InstalledAppUiItem,
     selected: Boolean,
-    appsRepository: InstalledAppsRepository,
-    onClick: () -> Unit,
+    iconCache: AppIconLruCache,
+    iconPx: Int,
+    onToggleApp: (String) -> Unit,
 ) {
-    var iconBitmap by remember(entry.packageName) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(entry.packageName) {
-        iconBitmap = appsRepository.loadAppIcon(entry.packageName)
-    }
+    val pkg = item.entry.packageName
+    val clickHandler = remember(pkg, onToggleApp) { { onToggleApp(pkg) } }
+    val sizeTextStyle = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle)
 
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        elevated = selected,
-        borderColor = if (selected) LanDropColors.AccentPrimary else LanDropColors.GlassBorder,
-        cornerRadius = 16.dp,
-        onClick = onClick,
+    FlatGlassListRow(
+        selected = selected,
+        onClick = clickHandler,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = AppRowContentModifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap!!,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(LanDropColors.AccentPrimarySubtle, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lucide_package),
-                        contentDescription = null,
-                        tint = LanDropColors.AccentPrimary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            AsyncAppIconThumb(
+                packageName = pkg,
+                iconCache = iconCache,
+                targetPx = iconPx,
+                placeholderIconRes = R.drawable.ic_lucide_package,
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = entry.appLabel,
+                    text = item.entry.appLabel,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -385,13 +382,13 @@ private fun AppEntryRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = TransferFormatters.formatBytes(entry.apkSizeBytes),
-                        style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                        text = item.formattedSize,
+                        style = sizeTextStyle,
                         color = LanDropColors.TextSecondary,
                         maxLines = 1,
                         softWrap = false,
                     )
-                    if (entry.hasSplitApks) {
+                    if (item.entry.hasSplitApks) {
                         Text(
                             text = stringResource(R.string.picker_split_apk_badge),
                             style = MaterialTheme.typography.labelMedium,
@@ -411,6 +408,8 @@ private fun AppEntryRow(
 @Composable
 private fun FilesTabContent(
     state: PayloadPickerUiState,
+    iconCache: AppIconLruCache,
+    thumbPx: Int,
     onPickDocuments: () -> Unit,
     onPickMedia: () -> Unit,
     onRemoveFile: (String) -> Unit,
@@ -498,8 +497,17 @@ private fun FilesTabContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
-                items(state.pickedFiles, key = { it.id }) { item ->
-                    PickedFileRow(item = item, onRemove = { onRemoveFile(item.id) })
+                items(
+                    items = state.pickedFiles,
+                    key = { it.payload.id },
+                    contentType = { it.payload.category },
+                ) { fileItem ->
+                    PickedFileRow(
+                        item = fileItem,
+                        iconCache = iconCache,
+                        thumbPx = thumbPx,
+                        onRemoveFile = onRemoveFile,
+                    )
                 }
             }
         }
@@ -508,46 +516,53 @@ private fun FilesTabContent(
 
 @Composable
 private fun PickedFileRow(
-    item: OutgoingPayloadItem,
-    onRemove: () -> Unit,
+    item: PickedFileUiItem,
+    iconCache: AppIconLruCache,
+    thumbPx: Int,
+    onRemoveFile: (String) -> Unit,
 ) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 16.dp,
-    ) {
+    val payload = item.payload
+    val removeHandler = remember(payload.id, onRemoveFile) { { onRemoveFile(payload.id) } }
+    val sizeTextStyle = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle)
+
+    FlatGlassListRow {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = FileRowContentModifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                painter = painterResource(categoryIconRes(item.category)),
-                contentDescription = null,
-                tint = LanDropColors.AccentPrimary,
-                modifier = Modifier.size(22.dp),
+            AsyncMediaThumb(
+                cacheId = payload.directFilePath ?: payload.sourceUriString,
+                sourceUriString = payload.sourceUriString,
+                directFilePath = payload.directFilePath,
+                category = payload.category,
+                iconCache = iconCache,
+                targetPx = thumbPx,
+                placeholderIconRes = categoryIconRes(payload.category),
+                placeholderTint = LanDropColors.AccentPrimary,
             )
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.name,
+                    text = payload.name,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = TransferFormatters.formatBytes(item.sizeBytes),
-                    style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                    text = item.formattedSize,
+                    style = sizeTextStyle,
                     maxLines = 1,
                     softWrap = false,
                 )
             }
-            IconButton(onClick = onRemove) {
+
+            IconButton(onClick = removeHandler) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lucide_x),
                     contentDescription = stringResource(R.string.action_cancel),
                     tint = LanDropColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = RemoveIconModifier,
                 )
             }
         }
@@ -557,12 +572,7 @@ private fun PickedFileRow(
 @Composable
 private fun SelectionBadge(selected: Boolean) {
     Box(
-        modifier = Modifier
-            .size(24.dp)
-            .background(
-                color = if (selected) LanDropColors.AccentPrimary else LanDropColors.GlassSurface,
-                shape = RoundedCornerShape(8.dp),
-            ),
+        modifier = if (selected) SelectedBadgeModifier else UnselectedBadgeModifier,
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
@@ -570,7 +580,7 @@ private fun SelectionBadge(selected: Boolean) {
                 painter = painterResource(R.drawable.ic_lucide_check),
                 contentDescription = null,
                 tint = LanDropColors.CanvasBg,
-                modifier = Modifier.size(15.dp),
+                modifier = BadgeCheckIconModifier,
             )
         }
     }

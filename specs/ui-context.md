@@ -21,19 +21,25 @@
 - **Icon Asset Naming:** `res/drawable/ic_lucide_<name>.xml` (`24dp` viewport, `strokeWidth="2"`, `strokeLineCap="round"`, `strokeLineJoin="round"`).
 - **Required Icon Set:**
   - Navigation/Actions: `ic_lucide_send`, `ic_lucide_download`, `ic_lucide_arrow_left`, `ic_lucide_x`, `ic_lucide_plus`, `ic_lucide_skip_forward`, `ic_lucide_pause`, `ic_lucide_play`, `ic_lucide_copy`, `ic_lucide_check`
-  - Connectivity/QR: `ic_lucide_wifi`, `ic_lucide_wifi_off`, `ic_lucide_qr_code`, `ic_lucide_scan_line`, `ic_lucide_refresh_cw`, `ic_lucide_keyboard`
-  - Payloads/Status: `ic_lucide_package`, `ic_lucide_image`, `ic_lucide_video`, `ic_lucide_file_text`, `ic_lucide_archive`, `ic_lucide_folder_open`, `ic_lucide_check_circle`, `ic_lucide_alert_triangle`, `ic_lucide_shield_check`.
+  - Connectivity/QR & Devices: `ic_lucide_wifi`, `ic_lucide_wifi_off`, `ic_lucide_qr_code`, `ic_lucide_scan_line`, `ic_lucide_refresh_cw`, `ic_lucide_keyboard`, `ic_lucide_laptop`
+  - Payloads/Status & Smart Text: `ic_lucide_package`, `ic_lucide_image`, `ic_lucide_video`, `ic_lucide_file_text`, `ic_lucide_archive`, `ic_lucide_folder_open`, `ic_lucide_check_circle`, `ic_lucide_alert_triangle`, `ic_lucide_shield_check`, `ic_lucide_message_square_text`, `ic_lucide_phone`, `ic_lucide_external_link`.
 
 ### §2.2 Strict Modal Readability Rule
 - All confirmation dialogs, Wi-Fi prompts, insufficient-storage alerts, and manual IP/PIN dialogs MUST wrap content in `ModalScrim` (`>= 0.72f` black) and `ModalSurface` (`#111827` at `0.96f–0.98f` alpha) so underlying screen text NEVER bleeds through.
 
-## §3. Screen-by-Screen Specification (Minimal 4-Screen Flow)
+### §2.3 Feather-Light Scroll & Zero-Lag List Rules (Phase 5)
+- **Target Lists:** **Transfer Complete file list**, **Installed App (`.apk`) picker list**, and **File/Queue list** across Picker and Active Transfer.
+- **Stable Keys & Immutable Models:** Every `LazyColumn` / `LazyRow` item MUST declare a stable `key = { ... }` and `contentType = { ... }`. Every row UI state class MUST be annotated `@Immutable` with pre-formatted size/status strings and tabular numerals (`tnum`) so scrolling allocates zero formatting objects.
+- **Zero Main-Thread Icon/Thumbnail Decoding:** `PackageManager.getApplicationIcon` and media thumbnails MUST NEVER decode synchronously during composition or scroll. Load asynchronously on `Dispatchers.IO`, downsampled to exact display `px` size (e.g., `48.dp`), and store in a bounded in-memory `LruCache` so scrolling back and forth is instant with flat placeholder fallback.
+- **Zero Per-Item Allocations & Flat Overdraw:** Hoist `Brush`, `RoundedCornerShape`, `TextStyle`, and `Modifier` chains outside item composables. Avoid per-item elevation shadows, complex multi-layer gradients, or overlapping alpha layers inside scrolling rows — render flat, crisp dark glass rows (`1.dp` border + single alpha fill).
+
+## §3. Screen-by-Screen Specification (Minimal Uncluttered Flow)
 ### §3.1 Screen 1 — Home Screen
-- **Top Bar:** `LanDropX` wordmark (left) + Live Wi-Fi Status Pill (right):
+- **Top Bar:** `LanDropX` wordmark (left) + compact **Laptop Mode** pill toggle (`ic_lucide_laptop`) + Live Wi-Fi Status Pill (right):
   - `Ready`: `ic_lucide_wifi` (Emerald) + `Wi-Fi Ready · <IP>`
   - `WifiOnNoNetwork`: `ic_lucide_wifi` (Amber) + `Wi-Fi On · Connect to a network`
   - `Off`: `ic_lucide_wifi_off` (Rose) + `Wi-Fi Off`
-- **Main Content:** **ONLY two large liquid glass cards** (`Send` with `ic_lucide_send` + `"Apps, photos, videos & files"`; `Receive` with `ic_lucide_download` + `"Scan QR or open receiver"`). No extra tabs, history clutter, or banners.
+- **Main Content:** **Send** and **Receive** remain the two dominant hero Liquid Glass cards (`Send` with `ic_lucide_send` + `"Apps, photos, videos & files"`; `Receive` with `ic_lucide_download` + `"Scan QR or open receiver"`), followed by a slim, quiet **Smart Text** bar (`ic_lucide_message_square_text` + `"Smart Text · Notes, links & OTPs"`) tucked cleanly below the hero cards. Keep Home completely free of tabs, history clutter, or ad banners.
 - **Gating Behavior:**
   - Tapping Send/Receive when `Off`: opens opaque **Turn On Wi-Fi** modal (`Settings.Panel.ACTION_WIFI` / `ACTION_WIFI_SETTINGS`) and auto-proceeds once ready.
   - Tapping Send/Receive when `WifiOnNoNetwork`: opens opaque **Connect to a Wi-Fi or Hotspot** modal with quick Wi-Fi Settings button.
@@ -77,6 +83,7 @@
   - `.apk` files -> **Install APK** button (`ic_lucide_package`)
   - Media/Documents -> **Open** button (`ic_lucide_folder_open`)
 - **Primary Actions Row:** **Send More** / **Receive Again** + **Done** (navigates to Home).
+- **Lightweight Transferred File List (Phase 5):** Render transferred items lazily with compact `@Immutable` rows, stable keys, pre-formatted sizes/labels, hoisted borders/modifiers, and async cached icons/thumbnails so scrolling 50–500 transferred files remains effortless at 60/120fps.
 - **Quiet Non-Intrusive Ad Slot (Phase 4 ONLY):**
   - Strictly placed BELOW primary actions with `Spacer(Modifier.height(24.dp))` (`>= 24.dp` separation).
   - **Eligibility Rules:** Only visible when ALL are true:
@@ -84,3 +91,17 @@
     2. `elapsedSecondsSinceLastAd >= 120`
     3. Device has active internet-capable connectivity (`NET_CAPABILITY_VALIDATED`) AND ad loaded cleanly.
   - Otherwise MUST collapse to **`0.dp` height** (`AnimatedVisibility` / omitted layout — never reserve empty card space!).
+
+### §3.6 Screen 5 — Zero-Install Laptop Browser Mode (Phase 6)
+- **Phone Control Screen:** Accessed from Top Bar **Laptop Mode** pill (`ic_lucide_laptop`). Displays active local Wi-Fi/Hotspot server address (`http://<ip>:<port>`), `Copy` button (`ic_lucide_copy`), `Scan Laptop QR` button (`ic_lucide_scan_line`) to scan offline pairing QRs generated on the **Laptop browser screen** (phone camera scans — never laptop webcam), phone-offered files list (`Add Files` / clear) for laptop downloads, live upload/download progress card with `tnum` metrics, and instant working **Cancel**.
+- **Built-In Laptop Web UI (`assets/web/index.html`):** Zero-CDN self-contained Dark Liquid Glass page matching LanDropX styling with inline Lucide SVGs. Unified single-screen layout supporting:
+  - **Send to Phone:** Drag-and-drop / file picker streaming upload directly to storage with live progress bar and instant **Cancel**.
+  - **Receive from Phone:** 1-click file download cards backed by HTTP `Range` (`206`) support.
+  - **Pairing QR & Smart Text:** Offline SVG/Canvas pairing QR when approval is needed, plus synchronized Smart Text quick note box (`/api/text`).
+
+### §3.7 Screen 6 — Uncluttered Smart Text (Phase 6)
+- **Access & Layout:** Opened from the slim **Smart Text** bar below the Home hero cards (`ic_lucide_message_square_text`). Clean Dark Liquid Glass text composer (`<= 16 KB` counter), `Send / Sync` button, and recent synced snippets list (`LazyColumn` with stable keys).
+- **Zero-Clutter Action Pills:** Plain text entries render **zero** extra chips. Only when offline local regex detection matches an entity do compact tinted pills appear inline below that snippet:
+  - **OTP Detected:** `Copy OTP` pill (`ic_lucide_copy`)
+  - **Phone Number Detected:** `Call` pill (`ic_lucide_phone`, `Intent.ACTION_DIAL`)
+  - **HTTP/HTTPS URL Detected:** `Open Link` pill (`ic_lucide_external_link`, `Intent.ACTION_VIEW`)

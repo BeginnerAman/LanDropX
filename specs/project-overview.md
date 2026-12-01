@@ -30,9 +30,14 @@
 ## §5. Speed, Reliability & UX Guarantees
 - **Speed:** Kernel zero-copy via `FileChannel.transferTo()`, automatic fallback to pooled direct `ByteBuffer` adaptive chunking (`64 KB–256 KB`), and multi-stream pipelining (`2–4` persistent TCP streams) for small-file batches.
 - **Reliability:** Pre-transfer storage validation (`StatFs`), true byte-level pause/resume via `.part` / `MediaStore` pending state, `CRC32` integrity verification before finalization, foreground `dataSync` service with bounded wake lock, live queue add/skip, and instant socket-closing **Cancel**.
-- **UI & Monetization:** GPU-lightweight Dark Liquid Glass UI, 100% custom Lucide vector icons (`ic_lucide_*.xml`), zero emojis, zero live `Modifier.blur()`, opaque readable modals, and a single quiet ad slot strictly on **Transfer Complete** (Phase 4 only, offline-collapsing to `0.dp`).
+- **Feather-Light UI & Monetization:** GPU-lightweight Dark Liquid Glass UI, 60/120fps scroll performance (`@Immutable` row models, stable `key`/`contentType`, async downsampled `Dispatchers.IO` icon/thumbnail `LruCache`, zero-allocation list items), 100% custom Lucide vector icons (`ic_lucide_*.xml`), zero emojis, zero live `Modifier.blur()`, opaque readable modals, and a single quiet ad slot strictly on **Transfer Complete** (Phase 4 only, offline-collapsing to `0.dp`).
 
-## §6. Explicit Non-Goals (Out of Scope)
+## §6. Zero-Install Laptop Browser Mode & Uncluttered Smart Text (Phase 6)
+- **Uncluttered Home Layout:** Home keeps **Send** and **Receive** as the two dominant hero cards. **Laptop Mode** is a compact Top Bar pill toggle (`ic_lucide_laptop`) and **Smart Text** is a slim, quiet bar below the hero cards.
+- **Zero-Install Laptop Browser Mode:** Lightweight custom coroutine HTTP/1.1 server bound to active local Wi-Fi/Hotspot IPv4 (`8080`, auto-stepping `8081..8099`) serving a zero-CDN self-contained Dark Liquid Glass web UI (`assets/web/index.html`) with inline Lucide SVGs. Phone displays local URL + Copy + `Scan Laptop QR`; when pairing/approval is used, the QR renders offline on the **Laptop browser screen** so the **Phone camera** scans it (never requiring a laptop webcam). Supports streaming **Send to Phone** uploads (zero whole-file RAM buffering, instant working **Cancel**) and **Receive from Phone** 1-click downloads with HTTP `Range` (`206`) support.
+- **Uncluttered Smart Text (Offline, Local Regex Only):** Quick note sync over Phone-to-Phone TCP and Laptop HTTP `/api/text` (`<= 16 KB`), paired with pure-Kotlin ReDoS-safe regex detection surfacing compact pills *only* when entities are present: **OTP** (`Copy OTP`), **Phone Number** (`Call` via `ACTION_DIAL`), and **HTTP/HTTPS URL** (`Open Link` via `ACTION_VIEW`). Plain text renders **zero** extra chips.
+
+## §7. Explicit Non-Goals (Out of Scope)
 - Cloud storage sync, accounts, login/registration, analytics bloat, or social sharing feeds.
-- Bluetooth file transfer or complex Wi-Fi Direct group negotiation hacks (pure TCP over local Wi-Fi/Hotspot LAN).
-- Multi-module Gradle architecture, heavy DI frameworks, reflection JSON serializers, or bloated icon packs.
+- Bluetooth file transfer or complex Wi-Fi Direct group negotiation hacks (pure TCP + lightweight local HTTP/1.1 over Wi-Fi/Hotspot LAN).
+- Multi-module Gradle architecture, heavy DI frameworks, Ktor/Netty HTTP servers, CDN web dependencies, ML/NLP entity SDKs, reflection JSON serializers, bloated icon packs, or `CALL_PHONE` permission.

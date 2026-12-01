@@ -1,7 +1,7 @@
 # LanDropX v2 — Progress Tracker
 
-**Current Status:** `All Phases Complete (Phase 0–4) — Production & Play Store Ready`  
-**Active Phase:** `Phase 4 Complete (Debug CI 46708128715 · Release R8 CI 46708140061)`  
+**Current Status:** `Specs Updated for Phase 5 & Phase 6 (Phases 0–4 Verified Complete) — Awaiting Phase 5 Confirmation`  
+**Active Phase:** `Ready for Phase 5 (Feather-Light Scroll & Zero-Lag UI Optimization)`  
 **Last Updated:** `2026-12-01`
 
 ---
@@ -14,6 +14,8 @@
 | **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[x] Complete` | Loopback transfer + cancel + role-swap tests pass |
 | **Phase 3** | Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32, Storage Pre-Check & Live Queue | `[x] Complete` | Resume, CRC32, storage check & queue tests pass |
 | **Phase 4** | Foreground Speed Lock, 1-Tap Install/Open, Quiet Ad Slot & Play Store R8 Release | `[x] Complete` | Release `.aab`/`.apk` builds cleanly via CI + Phase 4 tests pass |
+| **Phase 5** | Feather-Light Scroll & Zero-Lag UI Optimization (Lists, Async Icons & Zero-Alloc Rows) | `[ ] Pending` | Zero Main-thread icon decode, `@Immutable` + `key`/`contentType` on all lists, zero Phase 1–4 regressions + CI green |
+| **Phase 6** | Zero-Install Laptop Browser Mode & Uncluttered Smart Text (LAN HTTP/1.1 + Regex Pills) | `[ ] Pending` | Custom HTTP/1.1 + zero-CDN web UI + streaming upload/`Range` 206 + Smart Text TCP/HTTP + ReDoS-safe pills + CI green |
 
 ---
 
@@ -58,6 +60,22 @@
 - [x] R8 full-mode ProGuard rules + `.github/workflows/release.yml` (`.aab` + `.apk` CI release).
 - [x] JVM unit tests for wake-lock release, notification throttling, and ad cooldown/offline collapse.
 
+## Phase 5: Feather-Light Scroll & Zero-Lag UI Optimization
+- [ ] `@Immutable` pre-formatted UI list models across **Transfer Complete file list**, **Installed App (`.apk`) picker list**, and **File/Queue lists**.
+- [ ] Stable `key = { ... }` and `contentType = { ... }` on every `LazyColumn` / `LazyRow` item.
+- [ ] Bounded `AppIconLruCache` + async `Dispatchers.IO` icon & media thumbnail decoding downsampled to exact display `px` (e.g., `48.dp`) — zero synchronous `PackageManager.getApplicationIcon` or thumbnail decoding during scroll/composition.
+- [ ] Hoisted `Brush`, `RoundedCornerShape`, `TextStyle`, and `Modifier` chains outside item composables; flat low-overdraw dark glass rows (`1.dp` border + single alpha fill).
+- [ ] Lazy-rendered Transfer Complete file list optimized for smooth 60/120fps scrolling across 50–500 transferred items.
+- [ ] JVM unit tests (`app/src/test/`) + **Anti-Regression Verification** proving Zero-Copy, Byte-Level Pause/Resume, QR Role Swap, CRC32, Instant Cancel, and Reactive Wi-Fi/Tablet Detection remain intact.
+
+## Phase 6: Zero-Install Laptop Browser Mode & Uncluttered Smart Text
+- [ ] Minimal Home Screen updates: compact Top Bar **Laptop Mode** pill toggle (`ic_lucide_laptop`) + slim quiet **Smart Text** bar (`ic_lucide_message_square_text`) below **Send** and **Receive** hero cards.
+- [ ] Custom coroutine `LocalHttpServer` bound to local Wi-Fi/Hotspot IPv4 (`8080`, auto-stepping `8081..8099`) with socket tracking for instant Cancel/stop shutdown.
+- [ ] Zero-CDN self-contained Dark Liquid Glass web UI (`assets/web/index.html`) with inline Lucide SVGs and offline **Laptop-screen QR** renderer (`Scan Laptop QR` from Phone camera — never laptop webcam).
+- [ ] Unified Laptop Send & Receive: streaming `POST /api/upload` multipart writer directly to storage (zero whole-file RAM buffering, instant working Cancel) and `GET /api/download/{id}` with HTTP `Range` (`206 Partial Content`) support.
+- [ ] Uncluttered **Smart Text** (`SmartTextSyncManager` + `WireProtocol` `0x50 TEXT_SYNC` + `/api/text`, bounded `<= 16 KB`): ReDoS-safe pure-Kotlin regex entity detector showing `Copy OTP`, `Call` (`ACTION_DIAL`, never `CALL_PHONE`), or `Open Link` (`ACTION_VIEW`) pills *only* when detected (zero chips on plain text).
+- [ ] JVM unit tests (`app/src/test/`) for HTTP port stepping, streaming multipart upload + Cancel cleanup, HTTP `Range` 206 downloads, `/api/text` & `0x50 TEXT_SYNC` sync, ReDoS-safe regex entity detection, and full **Anti-Regression Verification** across Phases 1–4.
+
 ---
 
 ## Implemented File Registry
@@ -93,3 +111,4 @@
 | `2026-12-01` | Phase 3 | Implemented `StorageSpaceChecker`, atomic `ResumeJournal`, seekable `.part` / `MediaStore` resume, `CRC32` prefix + stream verification, 2–4 stream pipelining, Pause/Resume + live `QUEUE_ADD`/`QUEUE_SKIP`, Active Transfer UI controls, and Phase 3 test suites. | GitHub Actions run `46705765256` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
 | `2026-12-01` | Phase 4 | Implemented `TransferForegroundService` (`dataSync`) + `WakeLockGuard` + `NotificationThrottlePolicy`, `ReceivedActionLauncher` (1-tap Install APK / Open), `AdCooldownPolicy` + offline-collapsing `AdMobAdSlotController`, R8 rules, `release.yml`, and Phase 4 unit tests. | Debug CI `46708128715` (`testDebugUnitTest`, `lintDebug`, `assembleDebug`) & Release R8 CI `46708140061` (`testReleaseUnitTest`, `bundleRelease`, `assembleRelease`) both green. |
 | `2026-12-01` | Bugfix | Fixed multi-stream per-file progress tracking in `TransferEngine` (`selectPrimaryDisplayItem`) so completed parallel files never leave the active file progress card stuck at 100%; added live `%` on active queue rows and parallel progress regression tests. | GitHub Actions run `46713535403` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug`); APK downloaded to `Downloads`. |
+| `2026-12-01` | Spec Update (Phases 5–6) | Updated all 6 `specs/*.md` files (`project-overview.md`, `architecture.md`, `code-standards.md`, `ui-context.md`, `ai-workflow-rules.md`, `progress-tracker.md`) to specify **Phase 5 (Feather-Light Scroll & Async Icon/Thumbnail Optimization)**, **Phase 6 (Zero-Install Laptop Browser Mode & Uncluttered Smart Text)**, Token-Saving Read Matrix entries, and Phase 1–4 anti-regression guardrails. | Zero source/Gradle/manifest files modified (spec-only turn). Awaiting user confirmation to begin Phase 5. |

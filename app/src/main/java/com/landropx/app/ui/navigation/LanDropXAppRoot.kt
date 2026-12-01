@@ -62,7 +62,7 @@ fun LanDropXAppRoot(container: AppContainer) {
     )
     val pickerViewModel: PayloadPickerViewModel = viewModel(
         factory = PayloadPickerViewModel.factory(
-            appsRepository = container.installedAppsRepository,
+            appsProvider = container.installedAppsRepository,
             fileUriResolver = container.fileUriResolver,
         ),
     )
@@ -223,7 +223,7 @@ fun LanDropXAppRoot(container: AppContainer) {
 
         AppScreenRoute.PICKER -> PayloadPickerScreen(
             state = pickerState,
-            appsRepository = container.installedAppsRepository,
+            iconCache = container.appIconCache,
             onBack = { currentRoute = AppScreenRoute.HOME },
             onSelectTab = pickerViewModel::selectTab,
             onSearchChange = pickerViewModel::updateSearchQuery,
@@ -276,6 +276,7 @@ fun LanDropXAppRoot(container: AppContainer) {
                 TransferOutcomeScreen(
                     state = transferState,
                     adSlotController = container.adSlotController,
+                    iconCache = container.appIconCache,
                     sessionKey = "outcome-$outcomeSessionCounter",
                     onRepeatActionClick = repeatFromOutcome,
                     onDoneClick = exitOutcomeToHome,
@@ -286,6 +287,7 @@ fun LanDropXAppRoot(container: AppContainer) {
         AppScreenRoute.OUTCOME -> TransferOutcomeScreen(
             state = transferState,
             adSlotController = container.adSlotController,
+            iconCache = container.appIconCache,
             sessionKey = "outcome-$outcomeSessionCounter",
             onRepeatActionClick = repeatFromOutcome,
             onDoneClick = exitOutcomeToHome,

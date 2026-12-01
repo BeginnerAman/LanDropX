@@ -1,5 +1,6 @@
 package com.landropx.app.core.storage
 
+import androidx.compose.runtime.Immutable
 import java.util.Locale
 
 enum class TransferRole(val wireCode: Byte) {
@@ -33,6 +34,7 @@ enum class PayloadCategory(val wireCode: Byte) {
     }
 }
 
+@Immutable
 data class OutgoingPayloadItem(
     val id: String,
     val name: String,
@@ -45,6 +47,7 @@ data class OutgoingPayloadItem(
     val isSplitApk: Boolean = false,
 )
 
+@Immutable
 data class InstalledAppEntry(
     val packageName: String,
     val appLabel: String,

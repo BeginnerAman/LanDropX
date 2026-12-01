@@ -9,6 +9,7 @@ import com.landropx.app.core.network.LocalNetworkResolver
 import com.landropx.app.core.protocol.HandshakeCoordinator
 import com.landropx.app.core.storage.AndroidStorageSpaceProvider
 import com.landropx.app.core.storage.AndroidTargetFileFactory
+import com.landropx.app.core.storage.AppIconLruCache
 import com.landropx.app.core.storage.FileUriResolver
 import com.landropx.app.core.storage.InstalledAppsRepository
 import com.landropx.app.core.storage.ResumeJournal
@@ -31,9 +32,15 @@ class AppContainer(context: Context) {
         resolver = networkResolver,
     )
 
+    val appIconCache: AppIconLruCache = AppIconLruCache(
+        context = appContext,
+        dispatchers = dispatchers,
+    )
+
     val installedAppsRepository: InstalledAppsRepository = InstalledAppsRepository(
         context = appContext,
         dispatchers = dispatchers,
+        iconCache = appIconCache,
     )
     val fileUriResolver: FileUriResolver = FileUriResolver(
         context = appContext,

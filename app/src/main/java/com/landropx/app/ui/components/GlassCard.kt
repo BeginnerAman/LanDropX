@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -20,8 +21,8 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
-    val border = BorderStroke(1.dp, borderColor)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val border = remember(borderColor) { BorderStroke(1.dp, borderColor) }
     if (onClick != null) {
         Surface(
             onClick = onClick,

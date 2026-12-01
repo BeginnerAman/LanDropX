@@ -20,13 +20,17 @@ interface SourceFileHandle : Closeable {
     fun openFallbackStream(): InputStream
 }
 
+fun interface UriPayloadResolver {
+    suspend fun resolveOutgoingUris(uris: List<Uri>): List<OutgoingPayloadItem>
+}
+
 class FileUriResolver(
     context: Context,
     private val dispatchers: DispatcherProvider,
-) {
+) : UriPayloadResolver {
     private val contentResolver = context.applicationContext.contentResolver
 
-    suspend fun resolveOutgoingUris(uris: List<Uri>): List<OutgoingPayloadItem> = withContext(dispatchers.io) {
+    override suspend fun resolveOutgoingUris(uris: List<Uri>): List<OutgoingPayloadItem> = withContext(dispatchers.io) {
         uris.mapNotNull { uri -> resolveSingleUri(uri) }
     }
 
