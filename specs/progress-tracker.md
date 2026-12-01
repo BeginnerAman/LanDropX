@@ -74,3 +74,14 @@
 | 2026-12-01 | Pure-Kotlin `MiniJson` inside `engine/util` instead of Android `org.json` inside `engine/` | Avoids `org.json not mocked` errors in JVM unit tests with zero external dependencies |
 | 2026-12-01 | Offline QR scanner via `CameraX 1.4.2` + `zxing:core` + `hardware.camera required="false"` | 100% offline scan without Google Play Services module download; safe Play Store tablet compatibility |
 | 2026-12-01 | `GuardedAdSlotProvider` + `AdBannerAdapter` plug-in boundary instead of bundling AdMob SDK without an App ID | Prevents AdMob cold-start crashes and avoids unnecessary `AD_ID` / SDK bloat until real AdMob App ID is configured |
+| 2026-12-01 | Reactive `LocalNetworkManager` (`TRANSPORT_WIFI` NetworkCallback, `RECEIVER_EXPORTED` Wi-Fi/AP broadcasts, `ON_RESUME` probe) + in-app `Settings.Panel.ACTION_WIFI` prompt | Fixes offline Wi-Fi/Hotspot detection without requiring `NET_CAPABILITY_INTERNET` and auto-resumes user flows |
+| 2026-12-01 | Laptop-side offline JS QR generator + phone camera scan (`POST /api/pair/request`, `GET /api/pair/status`) + unified single-screen web UI | Replaces impractical laptop-webcam QR scanning with natural phone-scans-laptop QR pairing and 1-click unified transfers |
+
+---
+
+## Post-Phase 4 Device Testing Fixes
+- [x] Fix offline-first Wi-Fi & Hotspot readiness (`NetworkStateEvaluator` ignoring `NET_CAPABILITY_INTERNET`/`VALIDATED`, `ConnectivityManager` LinkProperties + `NetworkInterface` enumeration)
+- [x] Add real-time network monitors (`TRANSPORT_WIFI` `NetworkCallback`, `RECEIVER_EXPORTED` `WIFI_STATE_CHANGED`/`WIFI_AP_STATE_CHANGED` receiver, `ON_RESUME` re-probe)
+- [x] Add one-tap in-app `WifiRequiredDialog` (`Settings.Panel.ACTION_WIFI` on API 29+, Hotspot Settings fallback) with auto-dismiss & auto-proceed
+- [x] Replace phone-side Laptop QR with large URL + bookmark hint + `Scan Laptop QR to Pair`, and embed pure-JS offline QR SVG generator + unified Send/Receive screen in `assets/web/index.html`
+- [x] Update `specs/ui-context.md` (§3.2) and add `NetworkStateEvaluatorTest` + `LaptopPairingManagerTest` (with real ZXing decode verification)

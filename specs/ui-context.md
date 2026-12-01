@@ -41,12 +41,14 @@
 
 ### 3.2 Laptop Browser Drawer / Bottom Sheet & Web UI
 - **Android Sheet / Card:**
-  - Server status indicator (`Active · Local Only`) + bound URL (`http://192.168.x.x:8080`)
-  - Crisp scannable QR code (dark QR modules on high-contrast white quiet-zone pad framed in glass)
-  - **Copy Link** button (`copy` -> `check` confirmation) + optional 4-digit access PIN display + **Stop** button (`x`).
+  - Server status indicator (`Active · Local Only`) + Start/Stop toggle (`wifi` / `x`)
+  - Large, high-contrast bound URL (`http://192.168.x.x:8080`) + 1-tap **Copy URL** button (`copy` -> `check` confirmation) + bookmark hint (*"Open this URL in your laptop browser — bookmark it for 1-click access"*)
+  - **Scan Laptop QR to Pair** button (`qr-code` icon — launches Phone's offline CameraX/ZXing scanner) + **Add Files** picker + fallback manual 4-digit PIN pill
+  - **No phone-side QR code** is shown for the laptop webcam.
 - **Laptop Browser Web UI (`assets/web/index.html`):**
-  - Self-contained single-file HTML/CSS/JS mirroring `#0B0F17` Dark Liquid Glass cards and inline Lucide SVGs (zero external CDNs).
-  - Three clean panels: (1) **Upload to Phone** drag-and-drop / file select dropzone with live progress bar, (2) **Shared Files & APKs** list with direct Download buttons, (3) **Smart Text** input & live feed.
+  - Self-contained single-file HTML/CSS/JS mirroring `#0B0F17` Dark Liquid Glass cards, embedded pure-JS offline SVG QR generator, and inline Lucide SVGs (zero external CDNs).
+  - **Laptop-Side QR Pairing:** Renders an offline scannable SVG QR code on the laptop screen (`landropx://lt?t=...&s=...`) when unpaired, auto-unlocking the moment the phone scans it (with fallback 4-digit PIN input).
+  - **Zero-Friction Unified View:** Once paired, shows **Send to Phone** (drag-and-drop / click upload), **Receive from Phone** (1-click shared file & APK downloads), and **Smart Text Sync** immediately on the same single screen.
 
 ### 3.3 Active Transfer Screen
 - **100% Distraction-Free Focus:**

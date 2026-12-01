@@ -13,6 +13,7 @@ import com.landropx.engine.model.LocalLinkStatus
 import com.landropx.engine.model.PeerDevice
 import com.landropx.engine.model.SmartTextNote
 import com.landropx.engine.model.TransferSummary
+import com.landropx.engine.network.LocalNetworkState
 import com.landropx.platform.AdSlotProvider
 import com.landropx.platform.discovery.DiscoveryMode
 import com.landropx.platform.storage.InstalledAppEntry
@@ -33,6 +34,7 @@ enum class AppDestination {
 enum class ActiveSheet {
     NONE,
     LAPTOP_BROWSER,
+    LAPTOP_QR_SCANNER,
     SEND_OPTIONS,
     APK_PICKER,
     PEER_CONNECT,
@@ -45,6 +47,7 @@ class MainViewModel(
     val adSlotProvider: AdSlotProvider
 ) : ViewModel() {
 
+    val networkState: StateFlow<LocalNetworkState> = coordinator.networkState
     val linkStatus: StateFlow<LocalLinkStatus> = coordinator.linkStatus
     val discoveredPeers: StateFlow<List<PeerDevice>> = coordinator.discoveredPeers
     val discoveryMode: StateFlow<DiscoveryMode> = coordinator.discoveryMode
@@ -71,6 +74,11 @@ class MainViewModel(
     private val _noticeBanner = MutableStateFlow<String?>(null)
     val noticeBanner: StateFlow<String?> = _noticeBanner.asStateFlow()
 
+    private val _showWifiRequiredDialog = MutableStateFlow(false)
+    val showWifiRequiredDialog: StateFlow<Boolean> = _showWifiRequiredDialog.asStateFlow()
+
+    private var pendingWifiAction: (() -> Unit)? = null
+
     init {
         viewModelScope.launch {
             coordinator.events.collect { event ->
@@ -88,27 +96,72 @@ class MainViewModel(
                 }
             }
         }
+
+        // Auto-dismiss Wi-Fi prompt and resume pending action the instant Wi-Fi/Hotspot becomes ready
+        viewModelScope.launch {
+            networkState.collect { state ->
+                if (state.isReadyForTransfer && _showWifiRequiredDialog.value) {
+                    _showWifiRequiredDialog.value = false
+                    val action = pendingWifiAction
+                    pendingWifiAction = null
+                    action?.invoke()
+                }
+            }
+        }
     }
 
     fun onHomeEntered() {
         coordinator.startPassiveAutoDiscoveryIfPermitted()
     }
 
+    fun onAppResumed() {
+        coordinator.onAppResumed()
+    }
+
     fun refreshNetwork() {
         coordinator.startPassiveAutoDiscoveryIfPermitted()
     }
 
-    fun openBrowserSheet() {
+    fun dismissWifiPrompt() {
+        _showWifiRequiredDialog.value = false
+        pendingWifiAction = null
+    }
+
+    fun requireNetworkThen(action: () -> Unit) {
         coordinator.refreshNetwork()
+        if (networkState.value.isReadyForTransfer) {
+            action()
+        } else {
+            pendingWifiAction = action
+            _showWifiRequiredDialog.value = true
+        }
+    }
+
+    fun openBrowserSheet() {
+        requireNetworkThen {
+            if (!browserServer.value.isRunning) {
+                coordinator.toggleBrowserServer(true)
+            }
+            _activeSheet.value = ActiveSheet.LAPTOP_BROWSER
+        }
+    }
+
+    fun openLaptopQrScanner() {
+        _activeSheet.value = ActiveSheet.LAPTOP_QR_SCANNER
+    }
+
+    fun onLaptopQrScanned(raw: String) {
+        coordinator.approveScannedLaptopQr(raw)
         _activeSheet.value = ActiveSheet.LAPTOP_BROWSER
     }
 
     fun openSendSheet(preselectedPeer: PeerDevice? = null) {
-        coordinator.refreshNetwork()
-        if (preselectedPeer != null) {
-            _targetPeer.value = preselectedPeer
+        requireNetworkThen {
+            if (preselectedPeer != null) {
+                _targetPeer.value = preselectedPeer
+            }
+            _activeSheet.value = ActiveSheet.SEND_OPTIONS
         }
-        _activeSheet.value = ActiveSheet.SEND_OPTIONS
     }
 
     fun clearTargetPeer() {
@@ -146,8 +199,10 @@ class MainViewModel(
     }
 
     fun startReceiving() {
-        coordinator.startReceiving()
-        _activeSheet.value = ActiveSheet.RECEIVE_LISTENING
+        requireNetworkThen {
+            coordinator.startReceiving()
+            _activeSheet.value = ActiveSheet.RECEIVE_LISTENING
+        }
     }
 
     fun stopReceiving() {
@@ -180,14 +235,13 @@ class MainViewModel(
     }
 
     fun shareInLaptopMode() {
-        if (!browserServer.value.isRunning) {
-            coordinator.toggleBrowserServer(true)
-        }
-        _activeSheet.value = ActiveSheet.LAPTOP_BROWSER
+        openBrowserSheet()
     }
 
     fun sendToDiscoveredPeer(peer: PeerDevice) {
-        coordinator.sendToDiscoveredPeer(peer)
+        requireNetworkThen {
+            coordinator.sendToDiscoveredPeer(peer)
+        }
     }
 
     fun forgetTrustedDevice(peer: PeerDevice) {
@@ -225,6 +279,14 @@ class MainViewModel(
     }
 
     fun handleBack(): Boolean {
+        if (_showWifiRequiredDialog.value) {
+            dismissWifiPrompt()
+            return true
+        }
+        if (_activeSheet.value == ActiveSheet.LAPTOP_QR_SCANNER) {
+            _activeSheet.value = ActiveSheet.LAPTOP_BROWSER
+            return true
+        }
         if (_activeSheet.value == ActiveSheet.QR_SCANNER) {
             _activeSheet.value = ActiveSheet.PEER_CONNECT
             return true

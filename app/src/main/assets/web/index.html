@@ -27,7 +27,7 @@
     color: var(--text);
     padding: 24px 16px 40px;
   }
-  .wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 18px; }
+  .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 18px; }
   .topbar {
     display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
   }
@@ -41,14 +41,23 @@
     background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.04));
     border: 1px solid var(--border);
     border-radius: 20px;
-    padding: 18px;
+    padding: 20px;
   }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .pair-card {
+    max-width: 460px; margin: 18px auto 0; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+  }
+  .qr-frame {
+    background: #FFFFFF; padding: 14px; border-radius: 18px;
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
   h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .dropzone {
     border: 1.5px dashed rgba(56, 189, 248, 0.45);
     border-radius: 16px;
-    padding: 28px 16px;
+    padding: 30px 16px;
     text-align: center;
     cursor: pointer;
     background: rgba(56, 189, 248, 0.05);
@@ -63,7 +72,8 @@
   }
   .btn:hover { background: rgba(56,189,248,0.22); }
   .btn-emerald { border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.14); }
-  input[type="text"], input[type="password"], textarea {
+  .btn-muted { border-color: var(--border); background: rgba(255,255,255,0.05); color: var(--muted); }
+  input[type="text"], input[type="password"] {
     width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
     background: rgba(15, 23, 42, 0.75); color: var(--text); font-size: 14px; outline: none;
   }
@@ -77,8 +87,8 @@
   }
   .meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
-  .pin-bar { display: none; gap: 8px; align-items: center; }
-  .error { color: var(--danger); font-size: 13px; margin-top: 6px; }
+  .error { color: var(--danger); font-size: 13px; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -88,94 +98,336 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
       LanDropX
     </div>
-    <div id="deviceBadge" class="pill">Connecting to phone...</div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <div id="deviceBadge" class="pill">Connecting to phone...</div>
+      <button id="unpairBtn" class="btn btn-muted hidden" onclick="resetSession()" style="padding:6px 10px;font-size:12px;">Switch</button>
+    </div>
   </div>
 
-  <div id="pinCard" class="card pin-bar">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
-    <input id="pinInput" type="password" maxlength="8" placeholder="Enter 4-digit PIN shown on phone" style="max-width:260px" />
-    <button class="btn btn-emerald" onclick="unlockWithPin()">Unlock</button>
-    <span id="pinErr" class="error"></span>
+  <!-- Step 1: Laptop-Side QR Pairing (Scanned by Phone Camera) -->
+  <div id="pairView" class="card pair-card hidden">
+    <h2 style="margin:0;justify-content:center;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
+      Pair Laptop with Phone
+    </h2>
+    <p class="meta" style="margin:0;font-size:13px;line-height:1.45;">
+      Open <strong>Laptop Mode</strong> on your phone and tap <strong>Scan Laptop QR to Pair</strong>.
+    </p>
+    <div id="qrBox" class="qr-frame">
+      <div class="meta" style="color:#0B0F17;padding:64px;">Generating QR...</div>
+    </div>
+    <div id="pairWaitStat" class="pill">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+      Waiting for phone scan...
+    </div>
+
+    <div style="width:100%;border-top:1px solid var(--border);padding-top:14px;margin-top:4px;">
+      <div class="meta" style="margin-bottom:8px;">Or enter 4-digit fallback PIN shown on phone</div>
+      <div style="display:flex;gap:8px;justify-content:center;">
+        <input id="pinInput" type="password" maxlength="8" placeholder="4-digit PIN" style="max-width:160px;text-align:center;" />
+        <button class="btn btn-emerald" onclick="unlockWithPin()">Unlock</button>
+      </div>
+      <div id="pinErr" class="error" style="margin-top:8px;"></div>
+    </div>
   </div>
 
-  <div class="grid">
+  <!-- Step 2: Zero-Friction Unified Transfer Workspace (Send + Receive + Text) -->
+  <div id="workspaceView" class="hidden" style="display:grid;gap:16px;">
+    <div class="grid">
+      <div class="card">
+        <h2>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+          Send to Phone
+        </h2>
+        <div id="dropzone" class="dropzone" onclick="document.getElementById('filePicker').click()">
+          <p style="margin:0 0 8px;font-weight:500;">Drop files or .apk packages here</p>
+          <p class="meta" style="margin:0 0 12px;">Streams directly to Downloads/LanDropX</p>
+          <span class="btn">Select Files</span>
+          <input id="filePicker" type="file" multiple style="display:none" />
+        </div>
+        <div id="uploadProgWrap" class="progress-wrap">
+          <div class="bar-bg"><div id="uploadBar" class="bar-fill"></div></div>
+          <div id="uploadStat" class="meta" style="margin-top:6px;">Preparing...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="justify-content:space-between;">
+          <span style="display:inline-flex;align-items:center;gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            Receive from Phone
+          </span>
+          <button class="btn" onclick="refreshAll()" style="padding:5px 10px;font-size:12px;">Refresh</button>
+        </h2>
+        <div id="filesList" class="meta">No files shared from phone yet.</div>
+      </div>
+    </div>
+
     <div class="card">
       <h2>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
-        Upload to Phone
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg>
+        Smart Text Sync
       </h2>
-      <div id="dropzone" class="dropzone" onclick="document.getElementById('filePicker').click()">
-        <p style="margin:0 0 8px;font-weight:500;">Drop files or .apk packages here</p>
-        <p class="meta" style="margin:0 0 12px;">Streams directly to Downloads/LanDropX</p>
-        <span class="btn">Select Files</span>
-        <input id="filePicker" type="file" multiple style="display:none" />
+      <div style="display:flex;gap:10px;margin-bottom:12px;">
+        <input id="textInput" type="text" placeholder="Type or paste OTP, link, phone number, or note..." />
+        <button class="btn" onclick="sendText()">Send</button>
       </div>
-      <div id="uploadProgWrap" class="progress-wrap">
-        <div class="bar-bg"><div id="uploadBar" class="bar-fill"></div></div>
-        <div id="uploadStat" class="meta" style="margin-top:6px;">Preparing...</div>
-      </div>
+      <div id="textList" class="meta">No notes yet.</div>
     </div>
-
-    <div class="card">
-      <h2 style="justify-content:space-between;">
-        <span style="display:inline-flex;align-items:center;gap:8px;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-          Shared from Phone
-        </span>
-        <button class="btn" onclick="refreshAll()" style="padding:5px 10px;font-size:12px;">Refresh</button>
-      </h2>
-      <div id="filesList" class="meta">No files shared from phone yet.</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg>
-      Smart Text Sync
-    </h2>
-    <div style="display:flex;gap:10px;margin-bottom:12px;">
-      <input id="textInput" type="text" placeholder="Type or paste OTP, link, phone number, or note..." />
-      <button class="btn" onclick="sendText()">Send</button>
-    </div>
-    <div id="textList" class="meta">No notes yet.</div>
   </div>
 </div>
 
 <script>
+// Minimal offline ISO/IEC 18004 QR Version 1-6 Byte-mode Level M SVG Generator (zero external scripts)
+const OfflineQrSvg = (() => {
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  for (let i = 0, x = 1; i < 255; i++) {
+    EXP[i] = x; EXP[i + 255] = x; LOG[x] = i;
+    x <<= 1; if (x & 256) x ^= 0x11d;
+  }
+  const mul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+  function rsGen(deg) {
+    let p = [1];
+    for (let i = 0; i < deg; i++) {
+      const next = new Array(p.length + 1).fill(0);
+      for (let j = 0; j < p.length; j++) {
+        next[j] ^= p[j];
+        next[j + 1] ^= mul(p[j], EXP[i]);
+      }
+      p = next;
+    }
+    return p;
+  }
+  function rsEnc(data, ecLen) {
+    const gen = rsGen(ecLen);
+    const out = new Uint8Array(data.length + ecLen);
+    out.set(data);
+    for (let i = 0; i < data.length; i++) {
+      const c = out[i];
+      if (!c) continue;
+      for (let j = 0; j < gen.length; j++) out[i + j] ^= mul(gen[j], c);
+    }
+    return out.slice(data.length);
+  }
+  const SPECS = [
+    null,
+    [16, 10, 1, []],
+    [28, 16, 1, [6, 18]],
+    [44, 26, 1, [6, 22]],
+    [64, 18, 2, [6, 26]],
+    [86, 24, 2, [6, 30]],
+    [108, 16, 4, [6, 34]]
+  ];
+  function bchFormat(mask) {
+    const d = (0 << 3) | mask;
+    let r = d << 10;
+    for (let i = 4; i >= 0; i--) if (r & (1 << (i + 10))) r ^= 0x537 << i;
+    return ((d << 10) | r) ^ 0x5412;
+  }
+  function render(text, pxSize = 204) {
+    const bytes = new TextEncoder().encode(text);
+    let ver = 1;
+    while (ver <= 6 && bytes.length + 2 > SPECS[ver][0]) ver++;
+    if (ver > 6) throw new Error("QR payload exceeds capacity");
+    const [dataCap, ecLen, blocks, align] = SPECS[ver];
+    const bits = [];
+    const pushBits = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+    pushBits(4, 4);
+    pushBits(bytes.length, 8);
+    for (const b of bytes) pushBits(b, 8);
+    pushBits(0, Math.min(4, dataCap * 8 - bits.length));
+    while (bits.length % 8) bits.push(0);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      data.push(v);
+    }
+    let padIdx = 0;
+    while (data.length < dataCap) data.push((padIdx++ & 1) ? 0x11 : 0xec);
+    const blkSize = Math.floor(dataCap / blocks);
+    const dataBlocks = [], ecBlocks = [];
+    for (let b = 0; b < blocks; b++) {
+      const slice = Uint8Array.from(data.slice(b * blkSize, (b + 1) * blkSize));
+      dataBlocks.push(slice);
+      ecBlocks.push(rsEnc(slice, ecLen));
+    }
+    const stream = [];
+    for (let i = 0; i < blkSize; i++) for (let b = 0; b < blocks; b++) stream.push(dataBlocks[b][i]);
+    for (let i = 0; i < ecLen; i++) for (let b = 0; b < blocks; b++) stream.push(ecBlocks[b][i]);
+
+    const size = ver * 4 + 17;
+    const mod = Array.from({ length: size }, () => new Int8Array(size).fill(-1));
+    const fixed = Array.from({ length: size }, () => new Uint8Array(size));
+    const setF = (r, c, v) => { if (r >= 0 && r < size && c >= 0 && c < size) { mod[r][c] = v ? 1 : 0; fixed[r][c] = 1; } };
+    function finder(r0, c0) {
+      for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+        const inside = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+        const on = inside && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+        setF(r0 + r, c0 + c, on);
+      }
+    }
+    finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+    for (let i = 8; i < size - 8; i++) { setF(6, i, (i & 1) === 0); setF(i, 6, (i & 1) === 0); }
+    for (const r of align) for (const c of align) {
+      if (fixed[r][c]) continue;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+        setF(r + dr, c + dc, Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0));
+      }
+    }
+    setF(size - 8, 8, 1);
+    for (let i = 0; i < 9; i++) { if (i !== 6) { fixed[8][i] = 1; fixed[i][8] = 1; } }
+    for (let i = 0; i < 8; i++) { fixed[8][size - 1 - i] = 1; fixed[size - 1 - i][8] = 1; }
+
+    let bitIdx = 0;
+    const totalBits = stream.length * 8;
+    for (let col = size - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      const up = (((size - 1 - (col > 6 ? col : col + 1)) >> 1) & 1) === 0;
+      for (let step = 0; step < size; step++) {
+        const r = up ? (size - 1 - step) : step;
+        for (let dc = 0; dc < 2; dc++) {
+          const c = col - dc;
+          if (!fixed[r][c]) {
+            let bit = 0;
+            if (bitIdx < totalBits) bit = (stream[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1;
+            bitIdx++;
+            mod[r][c] = bit;
+          }
+        }
+      }
+    }
+    const maskFn = [
+      (r, c) => ((r + c) % 2) === 0, (r, c) => (r % 2) === 0,
+      (r, c) => (c % 3) === 0, (r, c) => ((r + c) % 3) === 0,
+      (r, c) => ((Math.floor(r / 2) + Math.floor(c / 3)) % 2) === 0,
+      (r, c) => ((r * c) % 2 + (r * c) % 3) === 0,
+      (r, c) => (((r * c) % 2 + (r * c) % 3) % 2) === 0,
+      (r, c) => (((r + c) % 2 + (r * c) % 3) % 2) === 0
+    ];
+    let bestScore = 1e9, bestGrid = null;
+    for (let m = 0; m < 8; m++) {
+      const g = mod.map((row, r) => row.map((v, c) => fixed[r][c] ? v : (v ^ (maskFn[m](r, c) ? 1 : 0))));
+      const fmt = bchFormat(m);
+      for (let i = 0; i < 15; i++) {
+        const bit = (fmt >> i) & 1;
+        if (i < 6) g[i][8] = bit; else if (i < 8) g[i + 1][8] = bit; else g[size - 15 + i][8] = bit;
+        if (i < 8) g[8][size - 1 - i] = bit; else if (i < 9) g[8][15 - i] = bit; else g[8][14 - i] = bit;
+      }
+      let score = 0;
+      for (let r = 0; r < size; r++) {
+        let runR = 1, runC = 1;
+        for (let c = 1; c < size; c++) {
+          if (g[r][c] === g[r][c - 1]) { runR++; if (runR === 5) score += 3; else if (runR > 5) score++; } else runR = 1;
+          if (g[c][r] === g[c - 1][r]) { runC++; if (runC === 5) score += 3; else if (runC > 5) score++; } else runC = 1;
+        }
+      }
+      if (score < bestScore) { bestScore = score; bestGrid = g; }
+    }
+    let path = "";
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (bestGrid[r][c] === 1) path += "M" + c + "," + r + "h1v1h-1z";
+      }
+    }
+    const vb = size + 4;
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + pxSize + '" height="' + pxSize + '" viewBox="-2 -2 ' + vb + ' ' + vb + '" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + vb + '" height="' + vb + '" fill="#FFFFFF"/><path d="' + path + '" fill="#0B0F17"/></svg>';
+  }
+  return { render };
+})();
+
+let sessionToken = localStorage.getItem("landropx_token") || "";
 let sessionPin = new URLSearchParams(window.location.search).get("pin") || "";
-if (sessionPin) document.getElementById("pinInput").value = sessionPin;
+let pendingToken = "";
+let pairPollTimer = null;
 
 function apiHeaders() {
-  return sessionPin ? { "X-LanDropX-Pin": sessionPin } : {};
+  const h = {};
+  if (sessionToken) h["X-LanDropX-Token"] = sessionToken;
+  if (sessionPin) h["X-LanDropX-Pin"] = sessionPin;
+  return h;
+}
+
+function authQuerySuffix() {
+  if (sessionToken) return "?token=" + encodeURIComponent(sessionToken);
+  if (sessionPin) return "?pin=" + encodeURIComponent(sessionPin);
+  return "";
 }
 
 async function init() {
   try {
-    const res = await fetch("/api/status");
+    const res = await fetch("/api/status", { headers: apiHeaders() });
     const status = await res.json();
     document.getElementById("deviceBadge").textContent = status.deviceName + " · Local Only";
-    if (status.pinRequired && !sessionPin) {
-      document.getElementById("pinCard").style.display = "flex";
+    if (status.paired) {
+      showWorkspace();
     } else {
-      await refreshAll();
+      sessionToken = "";
+      localStorage.removeItem("landropx_token");
+      await showPairQr();
     }
   } catch (e) {
     document.getElementById("deviceBadge").textContent = "Disconnected";
   }
 }
 
+async function showPairQr() {
+  document.getElementById("pairView").classList.remove("hidden");
+  document.getElementById("workspaceView").classList.add("hidden");
+  document.getElementById("unpairBtn").classList.add("hidden");
+  if (pairPollTimer) clearInterval(pairPollTimer);
+
+  const res = await fetch("/api/pair/request", { method: "POST" });
+  const data = await res.json();
+  pendingToken = data.token;
+  document.getElementById("qrBox").innerHTML = OfflineQrSvg.render(data.qrPayload, 204);
+
+  pairPollTimer = setInterval(async () => {
+    if (!pendingToken) return;
+    try {
+      const check = await fetch("/api/pair/status?token=" + encodeURIComponent(pendingToken));
+      const state = await check.json();
+      if (state.approved) {
+        clearInterval(pairPollTimer);
+        pairPollTimer = null;
+        sessionToken = pendingToken;
+        localStorage.setItem("landropx_token", sessionToken);
+        await showWorkspace();
+      }
+    } catch (_) {}
+  }, 900);
+}
+
+async function showWorkspace() {
+  if (pairPollTimer) { clearInterval(pairPollTimer); pairPollTimer = null; }
+  document.getElementById("pairView").classList.add("hidden");
+  document.getElementById("workspaceView").classList.remove("hidden");
+  document.getElementById("unpairBtn").classList.remove("hidden");
+  await refreshAll();
+}
+
+function resetSession() {
+  sessionToken = "";
+  sessionPin = "";
+  localStorage.removeItem("landropx_token");
+  showPairQr();
+}
+
 async function unlockWithPin() {
   sessionPin = document.getElementById("pinInput").value.trim();
   document.getElementById("pinErr").textContent = "";
-  const ok = await refreshAll();
-  if (ok) document.getElementById("pinCard").style.display = "none";
+  const res = await fetch("/api/pair/confirm", { method: "POST", headers: apiHeaders() });
+  if (res.ok) {
+    await showWorkspace();
+  } else {
+    sessionPin = "";
+    document.getElementById("pinErr").textContent = "Invalid PIN";
+  }
 }
 
 async function refreshAll() {
   const fRes = await fetch("/api/files", { headers: apiHeaders() });
   if (fRes.status === 401) {
-    document.getElementById("pinCard").style.display = "flex";
-    document.getElementById("pinErr").textContent = "Invalid PIN";
+    resetSession();
     return false;
   }
   const fData = await fRes.json();
@@ -197,7 +449,7 @@ function fmtBytes(b) {
 
 function renderFiles(files) {
   const box = document.getElementById("filesList");
-  if (!files.length) { box.textContent = "No files shared from phone yet. Select files on phone to share."; return; }
+  if (!files.length) { box.textContent = "No files shared from phone yet. Tap Add Files on phone to share."; return; }
   box.innerHTML = "";
   files.forEach(f => {
     const row = document.createElement("div");
@@ -208,7 +460,7 @@ function renderFiles(files) {
     left.children[1].textContent = fmtBytes(f.size) + " · " + f.type;
     const link = document.createElement("a");
     link.className = "btn btn-emerald";
-    link.href = "/api/download/" + encodeURIComponent(f.id) + (sessionPin ? "?pin=" + encodeURIComponent(sessionPin) : "");
+    link.href = "/api/download/" + encodeURIComponent(f.id) + authQuerySuffix();
     link.textContent = "Download";
     row.appendChild(left);
     row.appendChild(link);
@@ -249,7 +501,8 @@ function uploadFiles(fileList) {
   const started = performance.now();
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/upload");
-  if (sessionPin) xhr.setRequestHeader("X-LanDropX-Pin", sessionPin);
+  const hdrs = apiHeaders();
+  Object.keys(hdrs).forEach(k => xhr.setRequestHeader(k, hdrs[k]));
   xhr.upload.onprogress = (e) => {
     if (!e.lengthComputable) return;
     const pct = Math.round((e.loaded / e.total) * 100);
@@ -263,8 +516,7 @@ function uploadFiles(fileList) {
       bar.style.width = "100%";
       stat.textContent = "Upload complete · Saved to Downloads/LanDropX";
     } else if (xhr.status === 401) {
-      document.getElementById("pinCard").style.display = "flex";
-      stat.textContent = "Enter valid PIN above first";
+      resetSession();
     } else {
       stat.textContent = "Upload failed (" + xhr.status + ")";
     }
@@ -292,7 +544,11 @@ dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dr
 document.getElementById("filePicker").addEventListener("change", (e) => uploadFiles(e.target.files));
 
 init();
-setInterval(() => { if (!document.hidden) refreshAll().catch(() => {}); }, 5000);
+setInterval(() => {
+  if (!document.hidden && !document.getElementById("workspaceView").classList.contains("hidden")) {
+    refreshAll().catch(() => {});
+  }
+}, 4000);
 </script>
 </body>
 </html>

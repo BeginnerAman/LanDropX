@@ -1,7 +1,9 @@
 package com.landropx.ui.navigation
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,7 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.landropx.ui.components.LiquidGlassBackground
 import com.landropx.ui.components.LucideIconRes
 import com.landropx.ui.components.StatusPill
@@ -32,12 +39,17 @@ import com.landropx.ui.screens.ReceiveListeningSheet
 import com.landropx.ui.screens.SendOptionsSheet
 import com.landropx.ui.screens.SmartTextScreen
 import com.landropx.ui.screens.TransferCompleteScreen
+import com.landropx.ui.screens.WifiRequiredDialog
 import com.landropx.ui.theme.LanColors
 
 @Composable
 fun LanDropXRoot(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     val destination by viewModel.destination.collectAsState()
     val activeSheet by viewModel.activeSheet.collectAsState()
+    val networkState by viewModel.networkState.collectAsState()
     val linkStatus by viewModel.linkStatus.collectAsState()
     val discoveredPeers by viewModel.discoveredPeers.collectAsState()
     val discoveryMode by viewModel.discoveryMode.collectAsState()
@@ -50,9 +62,22 @@ fun LanDropXRoot(viewModel: MainViewModel) {
     val smartTextNotes by viewModel.smartTextNotes.collectAsState()
     val receivePairingUri by viewModel.receivePairingUri.collectAsState()
     val noticeBanner by viewModel.noticeBanner.collectAsState()
+    val showWifiRequiredDialog by viewModel.showWifiRequiredDialog.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.onHomeEntered()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -94,7 +119,37 @@ fun LanDropXRoot(viewModel: MainViewModel) {
         }
     }
 
-    BackHandler(enabled = activeSheet != ActiveSheet.NONE || destination != AppDestination.HOME) {
+    fun openWifiPanelOrSettings() {
+        val launchedPanel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+            }.isSuccess
+        } else {
+            false
+        }
+        if (!launchedPanel) {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            }
+        }
+    }
+
+    fun openHotspotSettings() {
+        val openedTether = runCatching {
+            context.startActivity(Intent("android.settings.TETHER_SETTINGS"))
+        }.isSuccess || runCatching {
+            context.startActivity(
+                Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")
+            )
+        }.isSuccess
+        if (!openedTether) {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            }
+        }
+    }
+
+    BackHandler(enabled = showWifiRequiredDialog || activeSheet != ActiveSheet.NONE || destination != AppDestination.HOME) {
         viewModel.handleBack()
     }
 
@@ -110,27 +165,35 @@ fun LanDropXRoot(viewModel: MainViewModel) {
                     isBrowserServerRunning = browserServer.isRunning,
                     onRefreshNetwork = viewModel::refreshNetwork,
                     onToggleBrowserSheet = {
-                        runWithContextualPermissions(includeDiscovery = false) {
-                            viewModel.openBrowserSheet()
+                        viewModel.requireNetworkThen {
+                            runWithContextualPermissions(includeDiscovery = false) {
+                                viewModel.openBrowserSheet()
+                            }
                         }
                     },
                     onSendClick = {
-                        runWithContextualPermissions(includeDiscovery = true) {
-                            viewModel.openSendSheet()
+                        viewModel.requireNetworkThen {
+                            runWithContextualPermissions(includeDiscovery = true) {
+                                viewModel.openSendSheet()
+                            }
                         }
                     },
                     onReceiveClick = {
-                        runWithContextualPermissions(includeDiscovery = true) {
-                            viewModel.startReceiving()
+                        viewModel.requireNetworkThen {
+                            runWithContextualPermissions(includeDiscovery = true) {
+                                viewModel.startReceiving()
+                            }
                         }
                     },
                     onTrustedDeviceClick = { peer ->
-                        if (pendingFiles.isEmpty()) {
-                            runWithContextualPermissions(includeDiscovery = true) {
-                                viewModel.openSendSheet(preselectedPeer = peer)
+                        viewModel.requireNetworkThen {
+                            if (pendingFiles.isEmpty()) {
+                                runWithContextualPermissions(includeDiscovery = true) {
+                                    viewModel.openSendSheet(preselectedPeer = peer)
+                                }
+                            } else {
+                                viewModel.sendToDiscoveredPeer(peer)
                             }
-                        } else {
-                            viewModel.sendToDiscoveredPeer(peer)
                         }
                     },
                     onForgetTrustedDevice = viewModel::forgetTrustedDevice,
@@ -177,13 +240,30 @@ fun LanDropXRoot(viewModel: MainViewModel) {
             }
         }
 
+        if (showWifiRequiredDialog) {
+            WifiRequiredDialog(
+                statusLabel = linkStatus.label,
+                isConnecting = networkState.isWifiEnabled && !networkState.isReadyForTransfer,
+                onTurnOnWifi = ::openWifiPanelOrSettings,
+                onOpenHotspotSettings = ::openHotspotSettings,
+                onDismiss = viewModel::dismissWifiPrompt
+            )
+        }
+
         when (activeSheet) {
             ActiveSheet.LAPTOP_BROWSER -> LaptopBrowserSheet(
                 serverState = browserServer,
                 sharedFileCount = pendingFiles.size,
                 onToggleServer = viewModel::toggleBrowserServer,
+                onScanLaptopQr = viewModel::openLaptopQrScanner,
                 onAddSharedFiles = { filePickerLauncher.launch(arrayOf("*/*")) },
                 onDismiss = viewModel::closeSheet
+            )
+
+            ActiveSheet.LAPTOP_QR_SCANNER -> QrScannerSheet(
+                onQrScanned = viewModel::onLaptopQrScanned,
+                onFallbackToManual = viewModel::openBrowserSheet,
+                onDismiss = viewModel::openBrowserSheet
             )
 
             ActiveSheet.SEND_OPTIONS -> SendOptionsSheet(

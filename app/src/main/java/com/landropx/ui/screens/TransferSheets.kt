@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.landropx.engine.model.Formatters
 import com.landropx.engine.model.PeerDevice
 import com.landropx.platform.discovery.DiscoveryMode
@@ -576,6 +577,114 @@ private fun QuickSourceCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+fun WifiRequiredDialog(
+    statusLabel: String,
+    isConnecting: Boolean,
+    onTurnOnWifi: () -> Unit,
+    onOpenHotspotSettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 24.dp,
+            accentGlow = LanColors.AccentWarningGlow,
+            borderColor = LanColors.AccentWarning.copy(alpha = 0.45f),
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(LanColors.AccentWarningGlow),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LucideIcon(
+                            iconRes = if (isConnecting) LucideIconRes.Wifi else LucideIconRes.WifiOff,
+                            contentDescription = null,
+                            tint = LanColors.AccentWarning,
+                            size = 20.dp
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isConnecting) "Connecting to Wi-Fi..." else "Wi-Fi or Hotspot Required",
+                            style = LanTypography.headlineSmall
+                        )
+                        Text(
+                            text = statusLabel,
+                            style = LanTypography.labelSmall,
+                            color = LanColors.AccentWarning
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Wi-Fi or Hotspot is required for offline transfer. No internet connection is needed.",
+                    style = LanTypography.bodyMedium,
+                    color = LanColors.TextSecondary
+                )
+
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    accentGlow = LanColors.AccentPrimaryGlow,
+                    borderColor = LanColors.AccentPrimary.copy(alpha = 0.45f),
+                    contentPadding = PaddingValues(vertical = 14.dp),
+                    onClick = onTurnOnWifi
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LucideIcon(
+                            iconRes = LucideIconRes.Wifi,
+                            contentDescription = null,
+                            tint = LanColors.AccentPrimary,
+                            size = 18.dp
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = "Turn On Wi-Fi",
+                            style = LanTypography.titleMedium,
+                            color = LanColors.AccentPrimary
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusPill(
+                        label = "Hotspot Settings",
+                        iconRes = LucideIconRes.Smartphone,
+                        accentColor = LanColors.AccentSuccess,
+                        onClick = onOpenHotspotSettings
+                    )
+                    StatusPill(
+                        label = "Cancel",
+                        iconRes = LucideIconRes.Close,
+                        accentColor = LanColors.TextSecondary,
+                        onClick = onDismiss
+                    )
+                }
+            }
         }
     }
 }

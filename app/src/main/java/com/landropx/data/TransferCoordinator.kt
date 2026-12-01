@@ -13,6 +13,7 @@ import com.landropx.engine.model.PeerDevice
 import com.landropx.engine.model.SmartTextNote
 import com.landropx.engine.model.TransferFileType
 import com.landropx.engine.model.TransferSummary
+import com.landropx.engine.network.LocalNetworkState
 import com.landropx.engine.smarttext.SmartTextDetector
 import com.landropx.engine.trust.TrustedDeviceCodec
 import com.landropx.platform.AdSlotProvider
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -52,8 +54,8 @@ sealed interface TransferEvent {
 }
 
 /**
- * Coordinates local network, discovery, Phone-to-Phone TCP transfers,
- * Laptop Browser HTTP server, trusted device auto-reconnect, and Smart Text actions.
+ * Coordinates reactive offline network state, discovery, Phone-to-Phone TCP transfers,
+ * Laptop Browser HTTP server & QR pairing, trusted device auto-reconnect, and Smart Text actions.
  */
 class TransferCoordinator(
     private val appContext: Context,
@@ -71,8 +73,10 @@ class TransferCoordinator(
     val localDeviceName: String = Build.MODEL.orEmpty().ifBlank { "LanDropX Phone" }
     val sessionPin: String = Random.nextInt(1000, 9999).toString()
 
-    private val _linkStatus = MutableStateFlow(networkManager.currentLinkStatus())
-    val linkStatus: StateFlow<LocalLinkStatus> = _linkStatus.asStateFlow()
+    val networkState: StateFlow<LocalNetworkState> = networkManager.networkState
+    val linkStatus: StateFlow<LocalLinkStatus> = networkState
+        .map { it.linkStatus }
+        .stateIn(scope, SharingStarted.Eagerly, networkManager.currentLinkStatus())
 
     val discoveryMode: StateFlow<DiscoveryMode> = discoveryManager.mode
 
@@ -89,7 +93,7 @@ class TransferCoordinator(
     private val _browserServer = MutableStateFlow(
         BrowserServerState(
             isRunning = false,
-            url = "http://${_linkStatus.value.localIp ?: "192.168.1.x"}:8080",
+            url = "http://${networkState.value.localIp ?: "192.168.1.x"}:8080",
             pin = sessionPin,
             connectedClients = 0
         )
@@ -137,6 +141,21 @@ class TransferCoordinator(
 
     private val _events = MutableSharedFlow<TransferEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<TransferEvent> = _events.asSharedFlow()
+
+    init {
+        scope.launch {
+            networkState.collect { state ->
+                if (!_browserServer.value.isRunning) {
+                    _browserServer.update {
+                        it.copy(url = "http://${state.localIp ?: "192.168.1.x"}:8080")
+                    }
+                }
+                if (state.isReadyForTransfer) {
+                    startPassiveAutoDiscoveryIfPermittedInternal(state)
+                }
+            }
+        }
+    }
 
     private val sessionCallbacks = object : TransferSessionCallbacks {
         override fun onTransferStarted(initial: ActiveTransferState) {
@@ -189,23 +208,21 @@ class TransferCoordinator(
         }
     }
 
-    fun refreshNetwork() {
-        val snap = networkManager.snapshot()
-        _linkStatus.value = snap.linkStatus
-        if (!_browserServer.value.isRunning) {
-            _browserServer.update {
-                it.copy(url = "http://${snap.linkStatus.localIp ?: "192.168.1.x"}:8080")
-            }
-        }
+    fun onAppResumed() {
+        networkManager.onAppResumed()
     }
 
-    /**
-     * Silently starts auto-discovery ONLY if local discovery permissions were already granted,
-     * allowing trusted devices on the same LAN/Hotspot to show Ready without cold-start prompts.
-     */
+    fun refreshNetwork() {
+        networkManager.refreshAsync()
+    }
+
     fun startPassiveAutoDiscoveryIfPermitted() {
-        refreshNetwork()
-        if (!_linkStatus.value.isReady) return
+        networkManager.refreshAsync()
+        startPassiveAutoDiscoveryIfPermittedInternal(networkState.value)
+    }
+
+    private fun startPassiveAutoDiscoveryIfPermittedInternal(state: LocalNetworkState) {
+        if (!state.isReadyForTransfer) return
         if (discoveryManager.mode.value != DiscoveryMode.IDLE) return
 
         val hasDiscoveryPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -254,7 +271,8 @@ class TransferCoordinator(
     }
 
     fun startPeerBrowsing() {
-        refreshNetwork()
+        val snap = networkManager.snapshot()
+        if (!snap.state.isReadyForTransfer) return
         val port = if (_isReceiving.value) tcpEngine.boundPort else 47822
         discoveryManager.start(
             scope = scope,
@@ -267,10 +285,10 @@ class TransferCoordinator(
     }
 
     fun startReceiving() {
-        refreshNetwork()
+        val snap = networkManager.snapshot()
         val port = tcpEngine.startListening(scope, localDeviceId, localDeviceName, sessionCallbacks)
         _isReceiving.value = true
-        val ip = _linkStatus.value.localIp ?: "192.168.1.x"
+        val ip = snap.linkStatus.localIp ?: "192.168.1.x"
         _receivePairingUri.value = PairingUri.build(ip, port, localDeviceId, localDeviceName, sessionPin)
         discoveryManager.start(
             scope = scope,
@@ -293,7 +311,7 @@ class TransferCoordinator(
 
     fun toggleBrowserServer(enable: Boolean) {
         if (enable) {
-            refreshNetwork()
+            networkManager.snapshot()
             val url = httpServer.start(scope, sessionPin, browserDelegate)
             _browserServer.value = BrowserServerState(
                 isRunning = true,
@@ -304,7 +322,7 @@ class TransferCoordinator(
             TransferForegroundService.ensureRunning(appContext)
         } else {
             httpServer.stop()
-            val ip = networkManager.currentLinkStatus().localIp ?: "192.168.1.x"
+            val ip = networkManager.snapshot().linkStatus.localIp ?: "192.168.1.x"
             _browserServer.value = BrowserServerState(
                 isRunning = false,
                 url = "http://$ip:8080",
@@ -312,6 +330,16 @@ class TransferCoordinator(
                 connectedClients = 0
             )
         }
+    }
+
+    fun approveScannedLaptopQr(rawQr: String): Boolean {
+        val approved = httpServer.approveScannedLaptopQr(rawQr)
+        _events.tryEmit(
+            TransferEvent.ShowNotice(
+                if (approved) "Laptop paired and unlocked" else "Invalid or expired laptop QR"
+            )
+        )
+        return approved
     }
 
     fun forgetTrustedDevice(deviceId: String) {

@@ -1,41 +1,34 @@
 package com.landropx.ui.screens
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.landropx.engine.model.BrowserServerState
-import com.landropx.platform.qr.QrBitmapGenerator
 import com.landropx.ui.components.GlassCard
 import com.landropx.ui.components.LucideIcon
 import com.landropx.ui.components.LucideIconRes
@@ -50,23 +43,13 @@ fun LaptopBrowserSheet(
     serverState: BrowserServerState,
     sharedFileCount: Int,
     onToggleServer: (Boolean) -> Unit,
+    onScanLaptopQr: () -> Unit,
     onAddSharedFiles: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    val qrTarget = if (serverState.pin.isNotBlank()) {
-        "${serverState.url}?pin=${serverState.pin}"
-    } else {
-        serverState.url
-    }
-
-    LaunchedEffect(qrTarget) {
-        qrBitmap = QrBitmapGenerator.generate(qrTarget, sizePx = 480)
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -128,71 +111,97 @@ fun LaptopBrowserSheet(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 20.dp,
-                contentPadding = PaddingValues(18.dp)
+                accentGlow = LanColors.AccentPrimaryGlow,
+                borderColor = LanColors.AccentPrimary.copy(alpha = 0.42f),
+                contentPadding = PaddingValues(20.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(168.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White)
-                            .padding(8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val bmp = qrBitmap
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "Scan to open Laptop Browser Mode",
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            LucideIcon(
-                                iconRes = LucideIconRes.QrCode,
-                                contentDescription = "Local server QR code",
-                                tint = LanColors.BgCanvas,
-                                size = 104.dp
-                            )
-                        }
-                    }
-
                     Text(
                         text = serverState.url,
-                        style = TabularMetricStyle,
+                        style = TabularMetricStyle.copy(
+                            fontSize = 21.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = LanColors.TextPrimary
+                        ),
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
+                    Text(
+                        text = "Open this URL in your laptop browser — bookmark it for 1-click access",
+                        style = LanTypography.bodyMedium,
+                        color = LanColors.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StatusPill(
-                            label = if (copied) "Link Copied" else "Copy Link",
+                            label = if (copied) "URL Copied" else "Copy URL",
                             iconRes = if (copied) LucideIconRes.Check else LucideIconRes.Copy,
                             accentColor = if (copied) LanColors.AccentSuccess else LanColors.AccentPrimary,
+                            backgroundColor = LanColors.AccentPrimaryGlow,
+                            borderColor = LanColors.AccentPrimary.copy(alpha = 0.4f),
                             onClick = {
-                                clipboard.setText(AnnotatedString(qrTarget))
+                                clipboard.setText(AnnotatedString(serverState.url))
                                 copied = true
                             }
                         )
                         StatusPill(
-                            label = "PIN ${serverState.pin}",
-                            iconRes = LucideIconRes.ShieldCheck,
-                            accentColor = LanColors.AccentSuccess
-                        )
-                        StatusPill(
-                            label = if (sharedFileCount > 0) "Files ($sharedFileCount)" else "Add Files",
+                            label = if (sharedFileCount > 0) "Share Files ($sharedFileCount)" else "Add Files",
                             iconRes = LucideIconRes.Plus,
                             accentColor = LanColors.AccentPrimary,
                             onClick = onAddSharedFiles
                         )
                     }
                 }
+            }
+
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                accentGlow = LanColors.AccentSuccessGlow,
+                borderColor = LanColors.AccentSuccess.copy(alpha = 0.4f),
+                contentPadding = PaddingValues(vertical = 15.dp, horizontal = 16.dp),
+                onClick = onScanLaptopQr
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(
+                        iconRes = LucideIconRes.QrCode,
+                        contentDescription = "Scan Laptop QR",
+                        tint = LanColors.AccentSuccess,
+                        size = 20.dp
+                    )
+                    Spacer(modifier = Modifier.size(10.dp))
+                    Text(
+                        text = "Scan Laptop QR to Pair",
+                        style = LanTypography.titleMedium,
+                        color = LanColors.AccentSuccess
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                StatusPill(
+                    label = "Fallback Manual PIN: ${serverState.pin}",
+                    iconRes = LucideIconRes.ShieldCheck,
+                    accentColor = LanColors.TextSecondary
+                )
             }
 
             Spacer(modifier = Modifier.height(2.dp))

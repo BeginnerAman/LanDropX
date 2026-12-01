@@ -5,6 +5,7 @@ import android.os.Build
 import com.landropx.engine.http.ByteRangeResult
 import com.landropx.engine.http.HttpEngine
 import com.landropx.engine.http.HttpRequestHead
+import com.landropx.engine.http.LaptopPairingManager
 import com.landropx.engine.http.MultipartStreamParser
 import com.landropx.engine.model.ActiveTransferState
 import com.landropx.engine.model.SmartTextNote
@@ -47,7 +48,8 @@ interface BrowserServerDelegate : TransferSessionCallbacks {
 class LaptopHttpServer(
     private val context: Context,
     private val networkManager: LocalNetworkManager,
-    private val storageManager: StorageManager
+    private val storageManager: StorageManager,
+    private val pairingManager: LaptopPairingManager = LaptopPairingManager()
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
@@ -57,6 +59,8 @@ class LaptopHttpServer(
         private set
     var sessionPin: String = ""
         private set
+
+    fun approveScannedLaptopQr(rawQr: String): Boolean = pairingManager.approveFromScannedQr(rawQr)
 
     fun start(
         scope: CoroutineScope,
@@ -102,6 +106,7 @@ class LaptopHttpServer(
         runCatching { serverSocket?.close() }
         serverSocket = null
         activeClients.set(0)
+        pairingManager.clearAll()
         boundUrl = ""
     }
 
@@ -130,14 +135,49 @@ class LaptopHttpServer(
                 mapOf(
                     "deviceName" to Build.MODEL.orEmpty().ifBlank { "Android Device" },
                     "pinRequired" to sessionPin.isNotEmpty(),
+                    "paired" to isAuthorized(head),
                     "sharedCount" to delegate.sharedFiles().size
                 )
             )
             return
         }
 
+        if (head.method == "POST" && head.path == "/api/pair/request") {
+            val challenge = pairingManager.createChallenge()
+            writeJson(
+                out,
+                200,
+                "OK",
+                mapOf(
+                    "token" to challenge.token,
+                    "qrPayload" to challenge.qrPayload
+                )
+            )
+            return
+        }
+
+        if (head.method == "GET" && head.path == "/api/pair/status") {
+            val token = head.queryParams["token"]
+            writeJson(
+                out,
+                200,
+                "OK",
+                mapOf("approved" to pairingManager.isChallengeApproved(token))
+            )
+            return
+        }
+
+        if (head.method == "POST" && head.path == "/api/pair/confirm") {
+            val token = head.queryParams["token"]
+            val pin = head.header("x-landropx-pin") ?: head.queryParams["pin"] ?: ""
+            val approved = (sessionPin.isNotEmpty() && pin == sessionPin) ||
+                pairingManager.isChallengeApproved(token)
+            writeJson(out, if (approved) 200 else 401, if (approved) "OK" else "Unauthorized", mapOf("approved" to approved))
+            return
+        }
+
         if (!isAuthorized(head)) {
-            writeJson(out, 401, "Unauthorized", mapOf("error" to "Valid 4-digit PIN required"))
+            writeJson(out, 401, "Unauthorized", mapOf("error" to "Scan laptop QR on phone or enter 4-digit PIN"))
             return
         }
 
@@ -192,6 +232,8 @@ class LaptopHttpServer(
     }
 
     private fun isAuthorized(head: HttpRequestHead): Boolean {
+        val token = head.header("x-landropx-token") ?: head.queryParams["token"]
+        if (pairingManager.isChallengeApproved(token)) return true
         if (sessionPin.isEmpty()) return true
         val provided = head.header("x-landropx-pin") ?: head.queryParams["pin"] ?: ""
         return provided == sessionPin
