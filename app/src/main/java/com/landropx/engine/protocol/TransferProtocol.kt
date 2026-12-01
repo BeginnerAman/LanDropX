@@ -31,7 +31,8 @@ sealed interface ControlMessage {
         val accepted: Boolean,
         val reason: String = "",
         val trustedReconnect: Boolean = false,
-        val issuedPairToken: String = ""
+        val issuedPairToken: String = "",
+        val resumeOffsets: Map<String, Long> = emptyMap()
     ) : ControlMessage
     data class FileAck(val index: Int, val success: Boolean) : ControlMessage
     data class TextNote(val senderName: String, val body: String) : ControlMessage
@@ -48,7 +49,7 @@ object TransferProtocol {
     const val DEFAULT_UDP_PORT: Int = 47821
     const val MAX_CONTROL_FRAME_BYTES: Int = 65_536
     const val MIN_CHUNK_BYTES: Int = 16 * 1024
-    const val MAX_CHUNK_BYTES: Int = 256 * 1024
+    const val MAX_CHUNK_BYTES: Int = 1024 * 1024
 
     private const val FRAME_CONTROL_JSON: Byte = 0x01
     private const val FRAME_FILE_DATA: Byte = 0x02
@@ -203,7 +204,8 @@ object TransferProtocol {
                 "accepted" to msg.accepted,
                 "reason" to msg.reason,
                 "trustedReconnect" to msg.trustedReconnect,
-                "issuedPairToken" to msg.issuedPairToken
+                "issuedPairToken" to msg.issuedPairToken,
+                "resumeOffsets" to msg.resumeOffsets
             )
             is ControlMessage.FileAck -> mapOf(
                 "type" to "file_ack",
@@ -251,12 +253,24 @@ object TransferProtocol {
                 }
                 ControlMessage.Manifest(items)
             }
-            "accept" -> ControlMessage.Accept(
-                accepted = (obj["accepted"] as? Boolean) ?: false,
-                reason = (obj["reason"] as? String).orEmpty(),
-                trustedReconnect = (obj["trustedReconnect"] as? Boolean) ?: false,
-                issuedPairToken = (obj["issuedPairToken"] as? String).orEmpty().take(128)
-            )
+            "accept" -> {
+                val rawResume = obj["resumeOffsets"] as? Map<*, *>
+                val resumeOffsets = rawResume?.entries
+                    ?.mapNotNull { (k, v) ->
+                        val key = k as? String ?: return@mapNotNull null
+                        val off = (v as? Number)?.toLong()?.coerceAtLeast(0L) ?: return@mapNotNull null
+                        key to off
+                    }
+                    ?.toMap()
+                    .orEmpty()
+                ControlMessage.Accept(
+                    accepted = (obj["accepted"] as? Boolean) ?: false,
+                    reason = (obj["reason"] as? String).orEmpty(),
+                    trustedReconnect = (obj["trustedReconnect"] as? Boolean) ?: false,
+                    issuedPairToken = (obj["issuedPairToken"] as? String).orEmpty().take(128),
+                    resumeOffsets = resumeOffsets
+                )
+            }
             "file_ack" -> ControlMessage.FileAck(
                 index = (obj["index"] as? Number)?.toInt() ?: 0,
                 success = (obj["success"] as? Boolean) ?: false

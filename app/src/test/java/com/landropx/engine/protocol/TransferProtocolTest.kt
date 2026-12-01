@@ -125,4 +125,22 @@ class TransferProtocolTest {
         assertNotNull(done)
         assertEquals(2_000_000L, done!!.bytesTransferred)
     }
+
+    @Test
+    fun `accept control message preserves per-file resume byte offsets`() {
+        val wire = ByteArrayOutputStream()
+        val offsets = mapOf("file-1" to 52_428_800L, "file-2" to 1_048_576L)
+        TransferProtocol.writeControlMessage(
+            wire,
+            ControlMessage.Accept(
+                accepted = true,
+                trustedReconnect = true,
+                resumeOffsets = offsets
+            )
+        )
+        val decoded = TransferProtocol.readControlMessage(ByteArrayInputStream(wire.toByteArray())) as ControlMessage.Accept
+        assertTrue(decoded.accepted)
+        assertTrue(decoded.trustedReconnect)
+        assertEquals(offsets, decoded.resumeOffsets)
+    }
 }

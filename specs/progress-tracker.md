@@ -78,6 +78,8 @@
 | 2026-12-01 | Laptop-side offline JS QR generator + phone camera scan (`POST /api/pair/request`, `GET /api/pair/status`) + unified single-screen web UI | Replaces impractical laptop-webcam QR scanning with natural phone-scans-laptop QR pairing and 1-click unified transfers |
 | 2026-12-01 | Cancel HTTP upload/download via tracked `Job` + client `Socket` close + `MultipartStreamParser` `shouldCancel` & `finally` abort | Ensures Cancel Transfer stops browser uploads/downloads immediately and deletes `.part` / `MediaStore IS_PENDING` files |
 | 2026-12-01 | RFC1918-validated non-cellular interface fallback (`LocalNetworkManager`) + `TETHER_SETTINGS` `resolveActivity` tablet check + opaque modal dialog (`#111827` 0.97 alpha, `0.74f` scrim) | Fixes Wi-Fi-only tablet detection, hides unsupported Hotspot Settings, stops background text bleed-through, and keeps metrics single-line |
+| 2026-12-01 | Byte-offset TCP resume (`ControlMessage.Accept.resumeOffsets` + `pauseForResume` / `ResumableSendSession`), `PeerActionDialog` on tap/hold, and auto-cleared outbound queue | Fixes Trusted Device re-sending completed files, enables true byte-offset resume on unexpected disconnects, and gives clear Remove Device UI |
+| 2026-12-01 | `WifiManager.WifiLock` (`FULL_LOW_LATENCY`/`FULL_HIGH_PERF`), 2 MB TCP socket buffers pre-bind/connect, 256–512 KB stream buffers, pipelined ACKs & 8 MB UI progress delta | Maximizes 5 GHz / Wi-Fi 6 / Hotspot transfer speeds while keeping low-RAM clamp (`64 KB`) and smooth UI responsiveness |
 
 ---
 
@@ -91,3 +93,5 @@
 - [x] Fix `ActiveTransferScreen` metrics layout (dedicated `Transferred` row + non-wrapping `Speed`/`Remaining` row with `maxLines = 1, softWrap = false`)
 - [x] Harden `WifiRequiredDialog` modal readability (`0.74f` black scrim + `0.97f` alpha `#111827` elevated surface with `1.dp` `#2AFFFFFF` border)
 - [x] Fix Wi-Fi-only tablet LAN detection (any active non-cellular RFC1918 interface + Ethernet/LinkProperties fallback, distinct `Wi-Fi On · Connect to a network` state, hide unsupported `Hotspot Settings`) & expand unit tests
+- [x] Fix `WifiRequiredDialog` title truncation, add `PeerActionDialog` (Hold for Remove Device / Send / Resume), clear completed queue & support true byte-offset resume on interrupted transfers
+- [x] Tune transfer engine speed (`WifiLock`, 2 MB TCP buffers pre-bind/connect, 256–512 KB chunk/storage buffers, pipelined `FileAck`s, throttled UI recompositions) & verify in CI

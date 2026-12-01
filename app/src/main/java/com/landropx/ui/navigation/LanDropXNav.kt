@@ -34,6 +34,7 @@ import com.landropx.ui.screens.ActiveTransferScreen
 import com.landropx.ui.screens.ApkPickerSheet
 import com.landropx.ui.screens.HomeHubScreen
 import com.landropx.ui.screens.LaptopBrowserSheet
+import com.landropx.ui.screens.PeerActionDialog
 import com.landropx.ui.screens.PeerConnectSheet
 import com.landropx.ui.screens.QrScannerSheet
 import com.landropx.ui.screens.ReceiveListeningSheet
@@ -55,6 +56,7 @@ fun LanDropXRoot(viewModel: MainViewModel) {
     val discoveredPeers by viewModel.discoveredPeers.collectAsState()
     val discoveryMode by viewModel.discoveryMode.collectAsState()
     val pendingFiles by viewModel.pendingFiles.collectAsState()
+    val resumableSessions by viewModel.resumableSessions.collectAsState()
     val targetPeer by viewModel.targetPeer.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val browserServer by viewModel.browserServer.collectAsState()
@@ -64,6 +66,7 @@ fun LanDropXRoot(viewModel: MainViewModel) {
     val receivePairingUri by viewModel.receivePairingUri.collectAsState()
     val noticeBanner by viewModel.noticeBanner.collectAsState()
     val showWifiRequiredDialog by viewModel.showWifiRequiredDialog.collectAsState()
+    val selectedPeerForAction by viewModel.selectedPeerForAction.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.onHomeEntered()
@@ -144,7 +147,12 @@ fun LanDropXRoot(viewModel: MainViewModel) {
         }
     }
 
-    BackHandler(enabled = showWifiRequiredDialog || activeSheet != ActiveSheet.NONE || destination != AppDestination.HOME) {
+    BackHandler(
+        enabled = selectedPeerForAction != null ||
+            showWifiRequiredDialog ||
+            activeSheet != ActiveSheet.NONE ||
+            destination != AppDestination.HOME
+    ) {
         viewModel.handleBack()
     }
 
@@ -156,6 +164,7 @@ fun LanDropXRoot(viewModel: MainViewModel) {
                 AppDestination.HOME -> HomeHubScreen(
                     linkStatus = linkStatus,
                     trustedDevices = discoveredPeers,
+                    resumablePeerIds = resumableSessions.keys,
                     latestNote = smartTextNotes.firstOrNull(),
                     isBrowserServerRunning = browserServer.isRunning,
                     onRefreshNetwork = viewModel::refreshNetwork,
@@ -182,16 +191,12 @@ fun LanDropXRoot(viewModel: MainViewModel) {
                     },
                     onTrustedDeviceClick = { peer ->
                         viewModel.requireNetworkThen {
-                            if (pendingFiles.isEmpty()) {
-                                runWithContextualPermissions(includeDiscovery = true) {
-                                    viewModel.openSendSheet(preselectedPeer = peer)
-                                }
-                            } else {
-                                viewModel.sendToDiscoveredPeer(peer)
+                            runWithContextualPermissions(includeDiscovery = true) {
+                                viewModel.onHomePeerClick(peer)
                             }
                         }
                     },
-                    onForgetTrustedDevice = viewModel::forgetTrustedDevice,
+                    onTrustedDeviceLongClick = viewModel::onHomePeerLongClick,
                     onOpenSmartText = viewModel::openSmartText,
                     modifier = safeModifier
                 )
@@ -243,6 +248,25 @@ fun LanDropXRoot(viewModel: MainViewModel) {
                 onTurnOnWifi = ::openWifiPanelOrSettings,
                 onOpenHotspotSettings = ::openHotspotSettings,
                 onDismiss = viewModel::dismissWifiPrompt
+            )
+        }
+
+        val actionPeer = selectedPeerForAction
+        if (actionPeer != null) {
+            val resumeSession = resumableSessions[actionPeer.deviceId]
+            PeerActionDialog(
+                peer = actionPeer,
+                resumableFileName = resumeSession?.remainingFiles?.firstOrNull()?.name,
+                resumableRemainingCount = resumeSession?.remainingFiles?.size ?: 0,
+                resumableTotalBytes = resumeSession?.totalBytes ?: 0L,
+                onResumeTransfer = { viewModel.resumePeerTransfer(actionPeer) },
+                onPickNewFiles = {
+                    runWithContextualPermissions(includeDiscovery = true) {
+                        viewModel.startNewTransferForPeer(actionPeer)
+                    }
+                },
+                onForgetDevice = { viewModel.forgetTrustedDevice(actionPeer) },
+                onDismiss = viewModel::dismissPeerActionDialog
             )
         }
 

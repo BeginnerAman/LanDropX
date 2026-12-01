@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.landropx.engine.model.Formatters
@@ -585,18 +586,13 @@ private fun QuickSourceCard(
 }
 
 @Composable
-fun WifiRequiredDialog(
-    statusLabel: String,
-    isConnecting: Boolean,
-    showHotspotButton: Boolean = true,
-    onTurnOnWifi: () -> Unit,
-    onOpenHotspotSettings: () -> Unit,
-    onDismiss: () -> Unit
+private fun OpaqueModalContainer(
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
 ) {
     val modalShape = RoundedCornerShape(24.dp)
     val modalSurface = LanColors.BgElevated.copy(alpha = 0.97f)
     val modalBorder = Color(0x2AFFFFFF)
-    val primaryActionShape = RoundedCornerShape(16.dp)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -633,104 +629,289 @@ fun WifiRequiredDialog(
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(LanColors.AccentWarningGlow),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LucideIcon(
-                            iconRes = if (isConnecting) LucideIconRes.Wifi else LucideIconRes.WifiOff,
-                            contentDescription = null,
-                            tint = LanColors.AccentWarning,
-                            size = 20.dp
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isConnecting) "Connect to Wi-Fi" else "Wi-Fi or Hotspot Required",
-                            style = LanTypography.headlineSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = statusLabel,
-                            style = LanTypography.labelSmall,
-                            color = LanColors.AccentWarning,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                content()
+            }
+        }
+    }
+}
 
+@Composable
+fun WifiRequiredDialog(
+    statusLabel: String,
+    isConnecting: Boolean,
+    showHotspotButton: Boolean = true,
+    onTurnOnWifi: () -> Unit,
+    onOpenHotspotSettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val primaryActionShape = RoundedCornerShape(16.dp)
+
+    OpaqueModalContainer(onDismiss = onDismiss) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(LanColors.AccentWarningGlow),
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(
+                    iconRes = if (isConnecting) LucideIconRes.Wifi else LucideIconRes.WifiOff,
+                    contentDescription = null,
+                    tint = LanColors.AccentWarning,
+                    size = 20.dp
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
-                    text = if (isConnecting) {
-                        "Wi-Fi is turned on. Connect to a Wi-Fi network or router for offline transfer. No internet connection is needed."
+                    text = if (isConnecting) "Connect to Wi-Fi" else "Wi-Fi or Hotspot Required",
+                    style = LanTypography.headlineSmall.copy(fontSize = 18.sp, lineHeight = 23.sp),
+                    maxLines = 2
+                )
+                Text(
+                    text = statusLabel,
+                    style = LanTypography.labelSmall,
+                    color = LanColors.AccentWarning,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Text(
+            text = if (isConnecting) {
+                "Wi-Fi is turned on. Connect to a Wi-Fi network or router for offline transfer. No internet connection is needed."
+            } else {
+                "Wi-Fi or Hotspot is required for offline transfer. No internet connection is needed."
+            },
+            style = LanTypography.bodyMedium,
+            color = LanColors.TextSecondary
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(primaryActionShape)
+                .background(Color(0xFF0E2A3F), primaryActionShape)
+                .border(1.dp, LanColors.AccentPrimary.copy(alpha = 0.50f), primaryActionShape)
+                .clickable(onClick = onTurnOnWifi)
+                .padding(vertical = 14.dp, horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LucideIcon(
+                iconRes = LucideIconRes.Wifi,
+                contentDescription = null,
+                tint = LanColors.AccentPrimary,
+                size = 18.dp
+            )
+            Spacer(modifier = Modifier.size(8.dp))
+            Text(
+                text = if (isConnecting) "Choose Wi-Fi Network" else "Turn On Wi-Fi",
+                style = LanTypography.titleMedium,
+                color = LanColors.AccentPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showHotspotButton) {
+                StatusPill(
+                    label = "Hotspot Settings",
+                    iconRes = LucideIconRes.Smartphone,
+                    accentColor = LanColors.AccentSuccess,
+                    backgroundColor = Color(0xFF182234),
+                    borderColor = Color(0x30FFFFFF),
+                    onClick = onOpenHotspotSettings
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            StatusPill(
+                label = "Cancel",
+                iconRes = LucideIconRes.Close,
+                accentColor = LanColors.TextSecondary,
+                backgroundColor = Color(0xFF182234),
+                borderColor = Color(0x30FFFFFF),
+                onClick = onDismiss
+            )
+        }
+    }
+}
+
+@Composable
+fun PeerActionDialog(
+    peer: PeerDevice,
+    resumableFileName: String?,
+    resumableRemainingCount: Int,
+    resumableTotalBytes: Long,
+    onResumeTransfer: () -> Unit,
+    onPickNewFiles: () -> Unit,
+    onForgetDevice: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val actionShape = RoundedCornerShape(16.dp)
+    val hasResume = !resumableFileName.isNullOrBlank() && resumableRemainingCount > 0
+
+    OpaqueModalContainer(onDismiss = onDismiss) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (peer.isOnline) LanColors.AccentSuccessGlow else LanColors.AccentPrimaryGlow),
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(
+                    iconRes = if (peer.isTrusted) LucideIconRes.ShieldCheck else LucideIconRes.Smartphone,
+                    contentDescription = null,
+                    tint = if (peer.isOnline) LanColors.AccentSuccess else LanColors.AccentPrimary,
+                    size = 20.dp
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = peer.name,
+                    style = LanTypography.headlineSmall.copy(fontSize = 18.sp, lineHeight = 23.sp),
+                    maxLines = 2
+                )
+                Text(
+                    text = when {
+                        peer.isTrusted && peer.isOnline -> "Trusted · Ready"
+                        peer.isTrusted -> "Trusted · Saved"
+                        peer.isOnline -> "Nearby"
+                        else -> "Offline"
+                    },
+                    style = LanTypography.labelSmall,
+                    color = if (peer.isOnline) LanColors.AccentSuccess else LanColors.AccentPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (hasResume) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(actionShape)
+                    .background(Color(0xFF1A2233), actionShape)
+                    .border(1.dp, LanColors.AccentWarning.copy(alpha = 0.40f), actionShape)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Incomplete transfer saved",
+                    style = LanTypography.labelMedium,
+                    color = LanColors.AccentWarning
+                )
+                Text(
+                    text = if (resumableRemainingCount > 1) {
+                        "$resumableFileName + ${resumableRemainingCount - 1} more (${Formatters.formatBytes(resumableTotalBytes)})"
                     } else {
-                        "Wi-Fi or Hotspot is required for offline transfer. No internet connection is needed."
+                        "$resumableFileName (${Formatters.formatBytes(resumableTotalBytes)})"
                     },
                     style = LanTypography.bodyMedium,
-                    color = LanColors.TextSecondary
+                    color = LanColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(primaryActionShape)
-                        .background(Color(0xFF0E2A3F), primaryActionShape)
-                        .border(1.dp, LanColors.AccentPrimary.copy(alpha = 0.50f), primaryActionShape)
-                        .clickable(onClick = onTurnOnWifi)
-                        .padding(vertical = 14.dp, horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LucideIcon(
-                        iconRes = LucideIconRes.Wifi,
-                        contentDescription = null,
-                        tint = LanColors.AccentPrimary,
-                        size = 18.dp
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(
-                        text = if (isConnecting) "Choose Wi-Fi Network" else "Turn On Wi-Fi",
-                        style = LanTypography.titleMedium,
-                        color = LanColors.AccentPrimary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (showHotspotButton) {
-                        StatusPill(
-                            label = "Hotspot Settings",
-                            iconRes = LucideIconRes.Smartphone,
-                            accentColor = LanColors.AccentSuccess,
-                            backgroundColor = Color(0xFF182234),
-                            borderColor = Color(0x30FFFFFF),
-                            onClick = onOpenHotspotSettings
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    StatusPill(
-                        label = "Cancel",
-                        iconRes = LucideIconRes.Close,
-                        accentColor = LanColors.TextSecondary,
-                        backgroundColor = Color(0xFF182234),
-                        borderColor = Color(0x30FFFFFF),
-                        onClick = onDismiss
-                    )
-                }
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(actionShape)
+                    .background(Color(0xFF0E2F26), actionShape)
+                    .border(1.dp, LanColors.AccentSuccess.copy(alpha = 0.55f), actionShape)
+                    .clickable(onClick = onResumeTransfer)
+                    .padding(vertical = 14.dp, horizontal = 16.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LucideIcon(
+                    iconRes = LucideIconRes.RefreshCw,
+                    contentDescription = null,
+                    tint = LanColors.AccentSuccess,
+                    size = 18.dp
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = "Resume Transfer",
+                    style = LanTypography.titleMedium,
+                    color = LanColors.AccentSuccess,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(actionShape)
+                .background(Color(0xFF0E2A3F), actionShape)
+                .border(1.dp, LanColors.AccentPrimary.copy(alpha = 0.50f), actionShape)
+                .clickable(onClick = onPickNewFiles)
+                .padding(vertical = 14.dp, horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LucideIcon(
+                iconRes = LucideIconRes.Send,
+                contentDescription = null,
+                tint = LanColors.AccentPrimary,
+                size = 18.dp
+            )
+            Spacer(modifier = Modifier.size(8.dp))
+            Text(
+                text = if (hasResume) "Start New Transfer" else "Send Files or APKs",
+                style = LanTypography.titleMedium,
+                color = LanColors.AccentPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (peer.isTrusted) {
+                StatusPill(
+                    label = "Remove Device",
+                    iconRes = LucideIconRes.Close,
+                    accentColor = LanColors.AccentDanger,
+                    backgroundColor = Color(0xFF28151B),
+                    borderColor = LanColors.AccentDanger.copy(alpha = 0.45f),
+                    onClick = onForgetDevice
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            StatusPill(
+                label = "Close",
+                iconRes = LucideIconRes.Close,
+                accentColor = LanColors.TextSecondary,
+                backgroundColor = Color(0xFF182234),
+                borderColor = Color(0x30FFFFFF),
+                onClick = onDismiss
+            )
         }
     }
 }

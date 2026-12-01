@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.landropx.engine.model.LocalLinkStatus
@@ -40,6 +43,7 @@ import com.landropx.ui.theme.LanTypography
 fun HomeHubScreen(
     linkStatus: LocalLinkStatus,
     trustedDevices: List<PeerDevice>,
+    resumablePeerIds: Set<String> = emptySet(),
     latestNote: SmartTextNote?,
     isBrowserServerRunning: Boolean,
     onRefreshNetwork: () -> Unit,
@@ -47,7 +51,7 @@ fun HomeHubScreen(
     onSendClick: () -> Unit,
     onReceiveClick: () -> Unit,
     onTrustedDeviceClick: (PeerDevice) -> Unit,
-    onForgetTrustedDevice: (PeerDevice) -> Unit,
+    onTrustedDeviceLongClick: (PeerDevice) -> Unit,
     onOpenSmartText: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,11 +101,16 @@ fun HomeHubScreen(
             ) {
                 Text(
                     text = "Trusted Devices",
-                    style = LanTypography.titleMedium
+                    style = LanTypography.titleMedium,
+                    maxLines = 1,
+                    softWrap = false
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Tap to reconnect · Hold to forget",
-                    style = LanTypography.labelSmall
+                    text = "Tap to send · Hold for options",
+                    style = LanTypography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -117,14 +126,19 @@ fun HomeHubScreen(
                     )
                 }
             } else {
+                val haptics = LocalHapticFeedback.current
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(trustedDevices, key = { it.deviceId }) { device ->
                         TrustedDeviceChip(
                             device = device,
+                            hasResumableTransfer = resumablePeerIds.contains(device.deviceId),
                             onClick = { onTrustedDeviceClick(device) },
-                            onLongClick = { if (device.isTrusted) onForgetTrustedDevice(device) }
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTrustedDeviceLongClick(device)
+                            }
                         )
                     }
                 }
@@ -297,27 +311,31 @@ private fun PrimaryActionCard(
 @Composable
 private fun TrustedDeviceChip(
     device: PeerDevice,
+    hasResumableTransfer: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val badgeText = when {
+        hasResumableTransfer -> "Resume available"
         device.isTrusted && device.isOnline -> "Trusted · Ready"
         device.isTrusted -> "Trusted · Saved"
         device.isOnline -> "Nearby"
         else -> "Offline"
     }
     val statusColor = when {
+        hasResumableTransfer -> LanColors.AccentWarning
         device.isOnline -> LanColors.AccentSuccess
         device.isTrusted -> LanColors.AccentPrimary
         else -> LanColors.TextMuted
     }
 
     GlassCard(
+        modifier = Modifier.widthIn(max = 220.dp),
         cornerRadius = 16.dp,
-        borderColor = if (device.isTrusted && device.isOnline) {
-            LanColors.AccentSuccess.copy(alpha = 0.4f)
-        } else {
-            null
+        borderColor = when {
+            hasResumableTransfer -> LanColors.AccentWarning.copy(alpha = 0.50f)
+            device.isTrusted && device.isOnline -> LanColors.AccentSuccess.copy(alpha = 0.40f)
+            else -> null
         },
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         onClick = onClick,
@@ -354,7 +372,9 @@ private fun TrustedDeviceChip(
                     Text(
                         text = badgeText,
                         style = LanTypography.labelSmall,
-                        color = statusColor
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

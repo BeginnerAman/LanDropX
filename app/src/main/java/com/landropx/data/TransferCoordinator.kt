@@ -48,6 +48,14 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
+data class ResumableSendSession(
+    val peerDeviceId: String,
+    val peerName: String,
+    val remainingFiles: List<OutboundFile>,
+    val totalBytes: Long,
+    val reason: String
+)
+
 sealed interface TransferEvent {
     data object NavigateToActiveTransfer : TransferEvent
     data object NavigateToTransferComplete : TransferEvent
@@ -90,6 +98,12 @@ class TransferCoordinator(
 
     private val _pendingOutboundFiles = MutableStateFlow<List<OutboundFile>>(emptyList())
     val pendingOutboundFiles: StateFlow<List<OutboundFile>> = _pendingOutboundFiles.asStateFlow()
+
+    private val _resumableSessions = MutableStateFlow<Map<String, ResumableSendSession>>(emptyMap())
+    val resumableSessions: StateFlow<Map<String, ResumableSendSession>> = _resumableSessions.asStateFlow()
+
+    @Volatile
+    private var activeSendPeerId: String? = null
 
     private val _browserServer = MutableStateFlow(
         BrowserServerState(
@@ -174,6 +188,14 @@ class TransferCoordinator(
         }
 
         override fun onTransferFinished(summary: TransferSummary) {
+            val targetId = activeSendPeerId
+            activeSendPeerId = null
+            if (!summary.wasPartial || activeTransferCancelled.get()) {
+                _pendingOutboundFiles.value = emptyList()
+                if (!targetId.isNullOrBlank()) {
+                    _resumableSessions.update { it - targetId }
+                }
+            }
             if (summary.wasPartial && activeTransferCancelled.get()) {
                 _lastSummary.value = summary
                 return
@@ -184,7 +206,26 @@ class TransferCoordinator(
             _events.tryEmit(TransferEvent.NavigateToTransferComplete)
         }
 
+        override fun onTransferInterrupted(
+            peerId: String,
+            peerName: String,
+            remainingFiles: List<OutboundFile>,
+            reason: String
+        ) {
+            if (activeTransferCancelled.get() || peerId.isBlank() || remainingFiles.isEmpty()) return
+            val session = ResumableSendSession(
+                peerDeviceId = peerId,
+                peerName = peerName,
+                remainingFiles = remainingFiles,
+                totalBytes = remainingFiles.sumOf { it.sizeBytes.coerceAtLeast(0L) },
+                reason = reason
+            )
+            _resumableSessions.update { it + (peerId to session) }
+            _pendingOutboundFiles.value = emptyList()
+        }
+
         override fun onTransferFailed(message: String) {
+            activeSendPeerId = null
             if (activeTransferCancelled.get()) {
                 _isTransferring.value = false
                 return
@@ -357,13 +398,37 @@ class TransferCoordinator(
 
     fun forgetTrustedDevice(deviceId: String) {
         trustedRepo.removeTrusted(deviceId)
+        _resumableSessions.update { it - deviceId }
+        tcpEngine.clearResumableHandlesForPeer(deviceId)
         _events.tryEmit(TransferEvent.ShowNotice("Trusted device removed"))
     }
 
+    fun clearResumableSession(deviceId: String) {
+        _resumableSessions.update { it - deviceId }
+        tcpEngine.clearResumableHandlesForPeer(deviceId)
+    }
+
+    fun clearPendingOutboundFiles() {
+        _pendingOutboundFiles.value = emptyList()
+    }
+
+    fun resumeTransferForPeer(peer: PeerDevice) {
+        val session = _resumableSessions.value[peer.deviceId]
+        if (session == null || session.remainingFiles.isEmpty()) {
+            _events.tryEmit(TransferEvent.ShowNotice("No interrupted files to resume"))
+            return
+        }
+        sendToPeerEndpoint(peer, session.remainingFiles)
+    }
+
     fun sendToDiscoveredPeer(peer: PeerDevice) {
+        sendToPeerEndpoint(peer, _pendingOutboundFiles.value)
+    }
+
+    private fun sendToPeerEndpoint(peer: PeerDevice, files: List<OutboundFile>) {
         val ep = discoveryManager.findEndpoint(peer.deviceId)
         if (ep != null) {
-            sendToEndpoint(ep)
+            sendToEndpoint(ep, files)
             return
         }
         val saved = trustedRepo.findById(peer.deviceId)
@@ -376,7 +441,8 @@ class TransferCoordinator(
                     name = peer.name,
                     ipAddress = fallbackIp,
                     port = fallbackPort
-                )
+                ),
+                files
             )
         } else {
             _events.tryEmit(TransferEvent.ShowNotice("Peer offline. Open Receive on target or use IP fallback."))
@@ -392,12 +458,12 @@ class TransferCoordinator(
         sendToEndpoint(ep)
     }
 
-    private fun sendToEndpoint(ep: DiscoveredEndpoint) {
-        val files = _pendingOutboundFiles.value
+    private fun sendToEndpoint(ep: DiscoveredEndpoint, files: List<OutboundFile> = _pendingOutboundFiles.value) {
         if (files.isEmpty()) {
             _events.tryEmit(TransferEvent.ShowNotice("Select at least one file or APK first"))
             return
         }
+        activeSendPeerId = ep.deviceId
         TransferForegroundService.ensureRunning(appContext)
         discoveryManager.stop()
         scope.launch {
@@ -415,8 +481,14 @@ class TransferCoordinator(
 
     fun cancelActiveTransfer() {
         activeTransferCancelled.set(true)
+        val peerId = activeSendPeerId
+        activeSendPeerId = null
         val wasActive = _isTransferring.compareAndSet(true, false)
         val snapshot = _activeTransfer.value
+        _pendingOutboundFiles.value = emptyList()
+        if (!peerId.isNullOrBlank()) {
+            _resumableSessions.update { it - peerId }
+        }
         tcpEngine.cancelActiveTransfer()
         val cancelledHttp = httpServer.cancelActiveTransfer()
         if (wasActive || cancelledHttp) {

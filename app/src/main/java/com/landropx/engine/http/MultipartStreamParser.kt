@@ -22,7 +22,7 @@ data class UploadedPartInfo(
  */
 object MultipartStreamParser {
     private const val MAX_PART_HEADER_BYTES = 8_192
-    private const val READ_CHUNK_SIZE = 64 * 1024
+    private const val READ_CHUNK_SIZE = 256 * 1024
 
     fun parse(
         input: InputStream,

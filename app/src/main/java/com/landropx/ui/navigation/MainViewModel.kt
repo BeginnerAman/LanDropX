@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.landropx.data.ResumableSendSession
 import com.landropx.data.TransferCoordinator
 import com.landropx.data.TransferEvent
 import com.landropx.di.AppContainer
@@ -52,6 +53,7 @@ class MainViewModel(
     val discoveredPeers: StateFlow<List<PeerDevice>> = coordinator.discoveredPeers
     val discoveryMode: StateFlow<DiscoveryMode> = coordinator.discoveryMode
     val pendingFiles: StateFlow<List<OutboundFile>> = coordinator.pendingOutboundFiles
+    val resumableSessions: StateFlow<Map<String, ResumableSendSession>> = coordinator.resumableSessions
     val browserServer: StateFlow<BrowserServerState> = coordinator.browserServer
     val activeTransfer: StateFlow<ActiveTransferState> = coordinator.activeTransfer
     val lastSummary: StateFlow<TransferSummary> = coordinator.lastSummary
@@ -76,6 +78,9 @@ class MainViewModel(
 
     private val _showWifiRequiredDialog = MutableStateFlow(false)
     val showWifiRequiredDialog: StateFlow<Boolean> = _showWifiRequiredDialog.asStateFlow()
+
+    private val _selectedPeerForAction = MutableStateFlow<PeerDevice?>(null)
+    val selectedPeerForAction: StateFlow<PeerDevice?> = _selectedPeerForAction.asStateFlow()
 
     private var pendingWifiAction: (() -> Unit)? = null
 
@@ -244,7 +249,40 @@ class MainViewModel(
         }
     }
 
+    fun onHomePeerClick(peer: PeerDevice) {
+        requireNetworkThen {
+            if (resumableSessions.value.containsKey(peer.deviceId)) {
+                _selectedPeerForAction.value = peer
+            } else {
+                openSendSheet(preselectedPeer = peer)
+            }
+        }
+    }
+
+    fun onHomePeerLongClick(peer: PeerDevice) {
+        _selectedPeerForAction.value = peer
+    }
+
+    fun dismissPeerActionDialog() {
+        _selectedPeerForAction.value = null
+    }
+
+    fun resumePeerTransfer(peer: PeerDevice) {
+        _selectedPeerForAction.value = null
+        requireNetworkThen {
+            coordinator.resumeTransferForPeer(peer)
+        }
+    }
+
+    fun startNewTransferForPeer(peer: PeerDevice) {
+        _selectedPeerForAction.value = null
+        coordinator.clearResumableSession(peer.deviceId)
+        coordinator.clearPendingOutboundFiles()
+        openSendSheet(preselectedPeer = peer)
+    }
+
     fun forgetTrustedDevice(peer: PeerDevice) {
+        _selectedPeerForAction.value = null
         coordinator.forgetTrustedDevice(peer.deviceId)
         if (_targetPeer.value?.deviceId == peer.deviceId) {
             _targetPeer.value = null
@@ -279,6 +317,10 @@ class MainViewModel(
     }
 
     fun handleBack(): Boolean {
+        if (_selectedPeerForAction.value != null) {
+            dismissPeerActionDialog()
+            return true
+        }
         if (_showWifiRequiredDialog.value) {
             dismissWifiPrompt()
             return true

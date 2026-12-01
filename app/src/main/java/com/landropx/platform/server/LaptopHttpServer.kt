@@ -161,9 +161,17 @@ class LaptopHttpServer(
     }
 
     private fun handleClient(socket: Socket, delegate: BrowserServerDelegate, clientJob: Job?) {
+        val snap = networkManager.snapshot()
+        val ioBufBytes = snap.recommendedChunkBytes.coerceIn(64 * 1024, 512 * 1024)
         socket.soTimeout = 30_000
-        val inp = BufferedInputStream(socket.getInputStream(), 64 * 1024)
-        val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
+        socket.setPerformancePreferences(0, 1, 2)
+        runCatching { socket.trafficClass = 0x08 }
+        runCatching {
+            socket.receiveBufferSize = snap.socketBufferBytes
+            socket.sendBufferSize = snap.socketBufferBytes
+        }
+        val inp = BufferedInputStream(socket.getInputStream(), ioBufBytes)
+        val out = BufferedOutputStream(socket.getOutputStream(), ioBufBytes)
 
         val head = try {
             HttpEngine.readRequestHead(inp) ?: return
@@ -628,6 +636,7 @@ class LaptopHttpServer(
                 val bound = runCatching {
                     ServerSocket().apply {
                         reuseAddress = true
+                        receiveBufferSize = 2 * 1024 * 1024
                         bind(InetSocketAddress(localAddress, port))
                     }
                 }.getOrNull()
@@ -636,6 +645,7 @@ class LaptopHttpServer(
             val anyBound = runCatching {
                 ServerSocket().apply {
                     reuseAddress = true
+                    receiveBufferSize = 2 * 1024 * 1024
                     bind(InetSocketAddress(port))
                 }
             }.getOrNull()

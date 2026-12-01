@@ -42,10 +42,20 @@ data class InstalledAppEntry(
     val sizeBytes: Long
 )
 
+data class ResumablePartHandle(
+    val fileName: String,
+    val mimeType: String,
+    val bytesWritten: Long,
+    val mediaStoreUri: Uri? = null,
+    val partFilePath: String? = null
+)
+
 interface InboundFileTarget : UploadPartSink {
     val fileName: String
     val outputStream: OutputStream
     val locationLabel: String
+    val initialBytesWritten: Long get() = 0L
+    fun pauseForResume(): ResumablePartHandle? = null
 }
 
 /**
@@ -145,43 +155,85 @@ class StorageManager(
         }
     }
 
-    fun openInboundTarget(rawFileName: String, mimeType: String): InboundFileTarget {
+    fun openInboundTarget(
+        rawFileName: String,
+        mimeType: String,
+        resumeHandle: ResumablePartHandle? = null
+    ): InboundFileTarget {
         val safeName = NameSanitizer.sanitizeFileName(rawFileName, "received")
         val resolvedMime = mimeType.ifBlank { HttpEngine.mimeForFileName(safeName) }
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            openMediaStoreTarget(safeName, resolvedMime)
+            openMediaStoreTarget(safeName, resolvedMime, resumeHandle)
         } else {
-            openLegacyDownloadTarget(safeName)
+            openLegacyDownloadTarget(safeName, resolvedMime, resumeHandle)
+        }
+    }
+
+    fun discardResumableHandle(handle: ResumablePartHandle) {
+        handle.mediaStoreUri?.let { uri ->
+            runCatching { context.contentResolver.delete(uri, null, null) }
+        }
+        handle.partFilePath?.let { path ->
+            runCatching { File(path).delete() }
         }
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun openMediaStoreTarget(safeName: String, mimeType: String): InboundFileTarget {
+    private fun openMediaStoreTarget(
+        safeName: String,
+        mimeType: String,
+        resumeHandle: ResumablePartHandle?
+    ): InboundFileTarget {
         val cr = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/LanDropX")
-            put(MediaStore.Downloads.IS_PENDING, 1)
+        var resumedUri: Uri? = null
+        var existingBytes = 0L
+        var appendStream: OutputStream? = null
+
+        val candidateUri = resumeHandle?.mediaStoreUri
+        if (candidateUri != null && resumeHandle.bytesWritten > 0L) {
+            val verifiedLen = runCatching {
+                cr.openAssetFileDescriptor(candidateUri, "r")?.use { it.length } ?: -1L
+            }.getOrDefault(-1L)
+            if (verifiedLen > 0L) {
+                val reopened = runCatching { cr.openOutputStream(candidateUri, "wa") }.getOrNull()
+                if (reopened != null) {
+                    resumedUri = candidateUri
+                    existingBytes = verifiedLen
+                    appendStream = reopened
+                }
+            }
         }
-        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("Unable to create MediaStore download entry for $safeName")
-        val stream = cr.openOutputStream(uri)
+
+        val uri = resumedUri ?: run {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/LanDropX")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Unable to create MediaStore download entry for $safeName")
+        }
+
+        val rawStream = appendStream ?: cr.openOutputStream(uri)
             ?: run {
                 cr.delete(uri, null, null)
                 throw IOException("Unable to open MediaStore output stream for $safeName")
             }
-        val buffered = BufferedOutputStream(stream, 64 * 1024)
+        val buffered = BufferedOutputStream(rawStream, STREAM_BUFFER_BYTES)
 
         return object : InboundFileTarget {
             override val fileName: String = safeName
             override val outputStream: OutputStream = buffered
             override val locationLabel: String = "Downloads/LanDropX"
+            override val initialBytesWritten: Long = existingBytes
+            private var bytesWritten: Long = existingBytes
             private var finalized = false
 
             override fun write(buffer: ByteArray, offset: Int, length: Int) {
                 buffered.write(buffer, offset, length)
+                bytesWritten += length
             }
 
             override fun commit() {
@@ -191,6 +243,27 @@ class StorageManager(
                 buffered.close()
                 val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
                 cr.update(uri, done, null, null)
+            }
+
+            override fun pauseForResume(): ResumablePartHandle? {
+                if (finalized) return null
+                finalized = true
+                runCatching { buffered.flush() }
+                runCatching { buffered.close() }
+                val actualBytes = runCatching {
+                    cr.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                }.getOrDefault(-1L)
+                val saved = if (actualBytes > 0L) actualBytes else bytesWritten
+                if (saved <= 0L) {
+                    runCatching { cr.delete(uri, null, null) }
+                    return null
+                }
+                return ResumablePartHandle(
+                    fileName = safeName,
+                    mimeType = mimeType,
+                    bytesWritten = saved,
+                    mediaStoreUri = uri
+                )
             }
 
             override fun abort() {
@@ -203,7 +276,11 @@ class StorageManager(
     }
 
     @Suppress("DEPRECATION")
-    private fun openLegacyDownloadTarget(safeName: String): InboundFileTarget {
+    private fun openLegacyDownloadTarget(
+        safeName: String,
+        mimeType: String,
+        resumeHandle: ResumablePartHandle?
+    ): InboundFileTarget {
         val hasPublicWrite = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -218,15 +295,24 @@ class StorageManager(
             throw IOException("Unable to create directory ${baseDir.absolutePath}")
         }
 
+        val existingPart = resumeHandle?.partFilePath?.let { File(it) }
+            ?.takeIf { it.exists() && it.length() > 0L }
+
         val finalFile = uniqueFile(baseDir, safeName)
-        val partFile = File(baseDir, ".${finalFile.name}.${UUID.randomUUID().toString().take(6)}.part")
-        val buffered = BufferedOutputStream(FileOutputStream(partFile), 64 * 1024)
+        val partFile = existingPart
+            ?: File(baseDir, ".${finalFile.name}.${UUID.randomUUID().toString().take(6)}.part")
+        val existingBytes = if (existingPart != null) existingPart.length() else 0L
+        val buffered = BufferedOutputStream(
+            FileOutputStream(partFile, existingPart != null),
+            STREAM_BUFFER_BYTES
+        )
         val label = if (hasPublicWrite) "Downloads/LanDropX" else "App Downloads/LanDropX"
 
         return object : InboundFileTarget {
             override val fileName: String = finalFile.name
             override val outputStream: OutputStream = buffered
             override val locationLabel: String = label
+            override val initialBytesWritten: Long = existingBytes
             private var finalized = false
 
             override fun write(buffer: ByteArray, offset: Int, length: Int) {
@@ -244,6 +330,24 @@ class StorageManager(
                 }
             }
 
+            override fun pauseForResume(): ResumablePartHandle? {
+                if (finalized) return null
+                finalized = true
+                runCatching { buffered.flush() }
+                runCatching { buffered.close() }
+                val saved = partFile.length()
+                if (saved <= 0L) {
+                    runCatching { partFile.delete() }
+                    return null
+                }
+                return ResumablePartHandle(
+                    fileName = finalFile.name,
+                    mimeType = mimeType,
+                    bytesWritten = saved,
+                    partFilePath = partFile.absolutePath
+                )
+            }
+
             override fun abort() {
                 if (finalized) return
                 finalized = true
@@ -251,6 +355,10 @@ class StorageManager(
                 runCatching { partFile.delete() }
             }
         }
+    }
+
+    companion object {
+        private const val STREAM_BUFFER_BYTES = 256 * 1024
     }
 
     private fun uniqueFile(dir: File, name: String): File {

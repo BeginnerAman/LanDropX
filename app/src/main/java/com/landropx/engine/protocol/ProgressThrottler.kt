@@ -13,7 +13,7 @@ data class ProgressMetrics(
 class ProgressThrottler(
     private val totalBytes: Long,
     private val minIntervalMs: Long = 150L,
-    private val minDeltaBytes: Long = 512L * 1024L,
+    private val minDeltaBytes: Long = 8L * 1024L * 1024L,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val startedAtMs: Long = clockMs()

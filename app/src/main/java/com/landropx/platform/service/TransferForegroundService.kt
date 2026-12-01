@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -33,6 +34,7 @@ class TransferForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observerJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -151,13 +153,33 @@ class TransferForegroundService : Service() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-        runCatching {
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LanDropX:Transfer").apply {
-                setReferenceCounted(false)
-                acquire(20 * 60 * 1000L)
+        if (wakeLock?.isHeld != true) {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm != null) {
+                runCatching {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LanDropX:Transfer").apply {
+                        setReferenceCounted(false)
+                        acquire(20 * 60 * 1000L)
+                    }
+                }
+            }
+        }
+        if (wifiLock?.isHeld != true) {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            if (wm != null) {
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                runCatching {
+                    wifiLock = wm.createWifiLock(mode, "LanDropX:WifiTransfer").apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+                }
             }
         }
     }
@@ -167,6 +189,10 @@ class TransferForegroundService : Service() {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         }
         wakeLock = null
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        }
+        wifiLock = null
     }
 
     private data class ServiceStatus(
