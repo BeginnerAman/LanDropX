@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LanDropX — Local Browser Transfer</title>
+<style>
+  :root {
+    --bg: #0B0F17;
+    --card: rgba(255, 255, 255, 0.06);
+    --border: rgba(255, 255, 255, 0.14);
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --cyan: #38BDF8;
+    --emerald: #34D399;
+    --danger: #F87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.14), transparent 45%),
+      radial-gradient(circle at 88% 82%, rgba(52, 211, 153, 0.12), transparent 45%),
+      var(--bg);
+    color: var(--text);
+    padding: 24px 16px 40px;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 18px; }
+  .topbar {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; letter-spacing: -0.3px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px;
+    border-radius: 999px; background: var(--card); border: 1px solid var(--border);
+    font-size: 12px; color: var(--text);
+  }
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.04));
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 18px;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dropzone {
+    border: 1.5px dashed rgba(56, 189, 248, 0.45);
+    border-radius: 16px;
+    padding: 28px 16px;
+    text-align: center;
+    cursor: pointer;
+    background: rgba(56, 189, 248, 0.05);
+    transition: background 0.15s ease;
+  }
+  .dropzone.drag { background: rgba(56, 189, 248, 0.14); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 14px; border-radius: 12px; border: 1px solid rgba(56,189,248,0.4);
+    background: rgba(56,189,248,0.14); color: var(--text); font-size: 13px; font-weight: 500;
+    cursor: pointer; text-decoration: none;
+  }
+  .btn:hover { background: rgba(56,189,248,0.22); }
+  .btn-emerald { border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.14); }
+  input[type="text"], input[type="password"], textarea {
+    width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.75); color: var(--text); font-size: 14px; outline: none;
+  }
+  .progress-wrap { margin-top: 12px; display: none; }
+  .bar-bg { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; background: var(--cyan); border-radius: 999px; transition: width 0.1s linear; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08); margin-bottom: 8px;
+  }
+  .meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+  .pin-bar { display: none; gap: 8px; align-items: center; }
+  .error { color: var(--danger); font-size: 13px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
+      LanDropX
+    </div>
+    <div id="deviceBadge" class="pill">Connecting to phone...</div>
+  </div>
+
+  <div id="pinCard" class="card pin-bar">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+    <input id="pinInput" type="password" maxlength="8" placeholder="Enter 4-digit PIN shown on phone" style="max-width:260px" />
+    <button class="btn btn-emerald" onclick="unlockWithPin()">Unlock</button>
+    <span id="pinErr" class="error"></span>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+        Upload to Phone
+      </h2>
+      <div id="dropzone" class="dropzone" onclick="document.getElementById('filePicker').click()">
+        <p style="margin:0 0 8px;font-weight:500;">Drop files or .apk packages here</p>
+        <p class="meta" style="margin:0 0 12px;">Streams directly to Downloads/LanDropX</p>
+        <span class="btn">Select Files</span>
+        <input id="filePicker" type="file" multiple style="display:none" />
+      </div>
+      <div id="uploadProgWrap" class="progress-wrap">
+        <div class="bar-bg"><div id="uploadBar" class="bar-fill"></div></div>
+        <div id="uploadStat" class="meta" style="margin-top:6px;">Preparing...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="justify-content:space-between;">
+        <span style="display:inline-flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          Shared from Phone
+        </span>
+        <button class="btn" onclick="refreshAll()" style="padding:5px 10px;font-size:12px;">Refresh</button>
+      </h2>
+      <div id="filesList" class="meta">No files shared from phone yet.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg>
+      Smart Text Sync
+    </h2>
+    <div style="display:flex;gap:10px;margin-bottom:12px;">
+      <input id="textInput" type="text" placeholder="Type or paste OTP, link, phone number, or note..." />
+      <button class="btn" onclick="sendText()">Send</button>
+    </div>
+    <div id="textList" class="meta">No notes yet.</div>
+  </div>
+</div>
+
+<script>
+let sessionPin = new URLSearchParams(window.location.search).get("pin") || "";
+if (sessionPin) document.getElementById("pinInput").value = sessionPin;
+
+function apiHeaders() {
+  return sessionPin ? { "X-LanDropX-Pin": sessionPin } : {};
+}
+
+async function init() {
+  try {
+    const res = await fetch("/api/status");
+    const status = await res.json();
+    document.getElementById("deviceBadge").textContent = status.deviceName + " · Local Only";
+    if (status.pinRequired && !sessionPin) {
+      document.getElementById("pinCard").style.display = "flex";
+    } else {
+      await refreshAll();
+    }
+  } catch (e) {
+    document.getElementById("deviceBadge").textContent = "Disconnected";
+  }
+}
+
+async function unlockWithPin() {
+  sessionPin = document.getElementById("pinInput").value.trim();
+  document.getElementById("pinErr").textContent = "";
+  const ok = await refreshAll();
+  if (ok) document.getElementById("pinCard").style.display = "none";
+}
+
+async function refreshAll() {
+  const fRes = await fetch("/api/files", { headers: apiHeaders() });
+  if (fRes.status === 401) {
+    document.getElementById("pinCard").style.display = "flex";
+    document.getElementById("pinErr").textContent = "Invalid PIN";
+    return false;
+  }
+  const fData = await fRes.json();
+  renderFiles(fData.files || []);
+  const tRes = await fetch("/api/text", { headers: apiHeaders() });
+  if (tRes.ok) {
+    const tData = await tRes.json();
+    renderTexts(tData.notes || []);
+  }
+  return true;
+}
+
+function fmtBytes(b) {
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+  if (b < 1073741824) return (b / 1048576).toFixed(1) + " MB";
+  return (b / 1073741824).toFixed(2) + " GB";
+}
+
+function renderFiles(files) {
+  const box = document.getElementById("filesList");
+  if (!files.length) { box.textContent = "No files shared from phone yet. Select files on phone to share."; return; }
+  box.innerHTML = "";
+  files.forEach(f => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const left = document.createElement("div");
+    left.innerHTML = '<div class="truncate" style="color:var(--text);font-size:14px;"></div><div class="meta"></div>';
+    left.children[0].textContent = f.name;
+    left.children[1].textContent = fmtBytes(f.size) + " · " + f.type;
+    const link = document.createElement("a");
+    link.className = "btn btn-emerald";
+    link.href = "/api/download/" + encodeURIComponent(f.id) + (sessionPin ? "?pin=" + encodeURIComponent(sessionPin) : "");
+    link.textContent = "Download";
+    row.appendChild(left);
+    row.appendChild(link);
+    box.appendChild(row);
+  });
+}
+
+function renderTexts(notes) {
+  const box = document.getElementById("textList");
+  if (!notes.length) { box.textContent = "No notes shared yet."; return; }
+  box.innerHTML = "";
+  notes.forEach(n => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const left = document.createElement("div");
+    left.style.flex = "1";
+    left.innerHTML = '<div style="color:var(--cyan);font-size:12px;"></div><div style="color:var(--text);font-size:14px;word-break:break-word;margin-top:2px;"></div>';
+    left.children[0].textContent = n.sender + " · " + n.time;
+    left.children[1].textContent = n.body;
+    const btn = document.createElement("button");
+    btn.className = "btn";
+    btn.textContent = "Copy";
+    btn.onclick = () => navigator.clipboard && navigator.clipboard.writeText(n.body);
+    row.appendChild(left);
+    row.appendChild(btn);
+    box.appendChild(row);
+  });
+}
+
+function uploadFiles(fileList) {
+  if (!fileList || !fileList.length) return;
+  const form = new FormData();
+  for (const f of fileList) form.append("file", f, f.name);
+  const wrap = document.getElementById("uploadProgWrap");
+  const bar = document.getElementById("uploadBar");
+  const stat = document.getElementById("uploadStat");
+  wrap.style.display = "block";
+  const started = performance.now();
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/upload");
+  if (sessionPin) xhr.setRequestHeader("X-LanDropX-Pin", sessionPin);
+  xhr.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    const pct = Math.round((e.loaded / e.total) * 100);
+    const sec = Math.max(0.1, (performance.now() - started) / 1000);
+    const mbps = (e.loaded / 1048576 / sec).toFixed(1);
+    bar.style.width = pct + "%";
+    stat.textContent = pct + "% · " + fmtBytes(e.loaded) + " / " + fmtBytes(e.total) + " · " + mbps + " MB/s";
+  };
+  xhr.onload = () => {
+    if (xhr.status === 200) {
+      bar.style.width = "100%";
+      stat.textContent = "Upload complete · Saved to Downloads/LanDropX";
+    } else if (xhr.status === 401) {
+      document.getElementById("pinCard").style.display = "flex";
+      stat.textContent = "Enter valid PIN above first";
+    } else {
+      stat.textContent = "Upload failed (" + xhr.status + ")";
+    }
+  };
+  xhr.onerror = () => { stat.textContent = "Network error during upload"; };
+  xhr.send(form);
+}
+
+async function sendText() {
+  const inp = document.getElementById("textInput");
+  const body = inp.value.trim();
+  if (!body) return;
+  const res = await fetch("/api/text", {
+    method: "POST",
+    headers: Object.assign({ "Content-Type": "application/json" }, apiHeaders()),
+    body: JSON.stringify({ body })
+  });
+  if (res.ok) { inp.value = ""; await refreshAll(); }
+}
+
+const dz = document.getElementById("dropzone");
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("drag"); uploadFiles(e.dataTransfer.files); });
+document.getElementById("filePicker").addEventListener("change", (e) => uploadFiles(e.target.files));
+
+init();
+setInterval(() => { if (!document.hidden) refreshAll().catch(() => {}); }, 5000);
+</script>
+</body>
+</html>

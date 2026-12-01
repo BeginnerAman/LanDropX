@@ -1,5 +1,7 @@
 package com.landropx.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.landropx.engine.model.BrowserServerState
+import com.landropx.platform.qr.QrBitmapGenerator
 import com.landropx.ui.components.GlassCard
 import com.landropx.ui.components.LucideIcon
 import com.landropx.ui.components.LucideIconRes
@@ -42,12 +48,25 @@ import com.landropx.ui.theme.TabularMetricStyle
 @Composable
 fun LaptopBrowserSheet(
     serverState: BrowserServerState,
+    sharedFileCount: Int,
     onToggleServer: (Boolean) -> Unit,
+    onAddSharedFiles: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    val qrTarget = if (serverState.pin.isNotBlank()) {
+        "${serverState.url}?pin=${serverState.pin}"
+    } else {
+        serverState.url
+    }
+
+    LaunchedEffect(qrTarget) {
+        qrBitmap = QrBitmapGenerator.generate(qrTarget, sizePx = 480)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -68,6 +87,7 @@ fun LaptopBrowserSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -84,7 +104,7 @@ fun LaptopBrowserSheet(
                         )
                         Text(
                             text = if (serverState.isRunning) {
-                                "Active · Local Network Only"
+                                "Active · ${serverState.connectedClients} active · $sharedFileCount shared"
                             } else {
                                 "Zero-install upload & download via browser"
                             },
@@ -105,7 +125,6 @@ fun LaptopBrowserSheet(
                 )
             }
 
-            // High-contrast QR container (live QR bitmap wired in Phase 2)
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 20.dp,
@@ -118,17 +137,27 @@ fun LaptopBrowserSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(164.dp)
+                            .size(168.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White),
+                            .background(Color.White)
+                            .padding(8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        LucideIcon(
-                            iconRes = LucideIconRes.QrCode,
-                            contentDescription = "Local server QR code",
-                            tint = LanColors.BgCanvas,
-                            size = 112.dp
-                        )
+                        val bmp = qrBitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Scan to open Laptop Browser Mode",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            LucideIcon(
+                                iconRes = LucideIconRes.QrCode,
+                                contentDescription = "Local server QR code",
+                                tint = LanColors.BgCanvas,
+                                size = 104.dp
+                            )
+                        }
                     }
 
                     Text(
@@ -139,7 +168,7 @@ fun LaptopBrowserSheet(
                     )
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StatusPill(
@@ -147,7 +176,7 @@ fun LaptopBrowserSheet(
                             iconRes = if (copied) LucideIconRes.Check else LucideIconRes.Copy,
                             accentColor = if (copied) LanColors.AccentSuccess else LanColors.AccentPrimary,
                             onClick = {
-                                clipboard.setText(AnnotatedString(serverState.url))
+                                clipboard.setText(AnnotatedString(qrTarget))
                                 copied = true
                             }
                         )
@@ -155,6 +184,12 @@ fun LaptopBrowserSheet(
                             label = "PIN ${serverState.pin}",
                             iconRes = LucideIconRes.ShieldCheck,
                             accentColor = LanColors.AccentSuccess
+                        )
+                        StatusPill(
+                            label = if (sharedFileCount > 0) "Files ($sharedFileCount)" else "Add Files",
+                            iconRes = LucideIconRes.Plus,
+                            accentColor = LanColors.AccentPrimary,
+                            onClick = onAddSharedFiles
                         )
                     }
                 }

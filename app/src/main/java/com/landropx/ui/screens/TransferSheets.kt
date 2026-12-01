@@ -1,0 +1,538 @@
+package com.landropx.ui.screens
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.landropx.engine.model.Formatters
+import com.landropx.engine.model.PeerDevice
+import com.landropx.platform.discovery.DiscoveryMode
+import com.landropx.platform.qr.QrBitmapGenerator
+import com.landropx.platform.storage.InstalledAppEntry
+import com.landropx.platform.storage.OutboundFile
+import com.landropx.ui.components.GlassCard
+import com.landropx.ui.components.LucideIcon
+import com.landropx.ui.components.LucideIconRes
+import com.landropx.ui.components.StatusPill
+import com.landropx.ui.theme.LanColors
+import com.landropx.ui.theme.LanTypography
+import com.landropx.ui.theme.TabularMetricStyle
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SendOptionsSheet(
+    pendingFiles: List<OutboundFile>,
+    onPickDocuments: () -> Unit,
+    onPickInstalledApps: () -> Unit,
+    onOpenSmartText: () -> Unit,
+    onRemoveFile: (String) -> Unit,
+    onContinueToPeers: () -> Unit,
+    onShareInLaptopMode: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = LanColors.BgElevated,
+        scrimColor = Color.Black.copy(alpha = 0.65f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(text = "Select Payload to Send", style = LanTypography.headlineSmall)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QuickSourceCard(
+                    title = "Files & Media",
+                    iconRes = LucideIconRes.File,
+                    accent = LanColors.AccentPrimary,
+                    onClick = onPickDocuments,
+                    modifier = Modifier.weight(1f)
+                )
+                QuickSourceCard(
+                    title = "App (.apk)",
+                    iconRes = LucideIconRes.Package,
+                    accent = LanColors.AccentSuccess,
+                    onClick = onPickInstalledApps,
+                    modifier = Modifier.weight(1f)
+                )
+                QuickSourceCard(
+                    title = "Quick Text",
+                    iconRes = LucideIconRes.MessageSquareText,
+                    accent = LanColors.AccentWarning,
+                    onClick = onOpenSmartText,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (pendingFiles.isNotEmpty()) {
+                val totalSize = pendingFiles.sumOf { it.sizeBytes }
+                Text(
+                    text = "Queued (${pendingFiles.size} · ${Formatters.formatBytes(totalSize)})",
+                    style = LanTypography.labelMedium,
+                    color = LanColors.TextSecondary
+                )
+
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 180.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(pendingFiles, key = { it.id }) { item ->
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                LucideIcon(
+                                    iconRes = LucideIconRes.forFileType(item.fileType),
+                                    contentDescription = null,
+                                    tint = LanColors.AccentPrimary,
+                                    size = 18.dp
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.name,
+                                        style = LanTypography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = Formatters.formatBytes(item.sizeBytes),
+                                        style = LanTypography.labelSmall
+                                    )
+                                }
+                                LucideIcon(
+                                    iconRes = LucideIconRes.Close,
+                                    contentDescription = "Remove",
+                                    tint = LanColors.TextMuted,
+                                    size = 16.dp,
+                                    modifier = Modifier.clickable { onRemoveFile(item.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 16.dp,
+                        accentGlow = LanColors.AccentPrimaryGlow,
+                        borderColor = LanColors.AccentPrimary.copy(alpha = 0.45f),
+                        contentPadding = PaddingValues(vertical = 14.dp),
+                        onClick = onContinueToPeers
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Send to Phone",
+                                style = LanTypography.titleMedium,
+                                color = LanColors.AccentPrimary
+                            )
+                        }
+                    }
+                    GlassCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(vertical = 14.dp),
+                        onClick = onShareInLaptopMode
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(text = "Laptop Mode", style = LanTypography.titleMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ApkPickerSheet(
+    apps: List<InstalledAppEntry>,
+    onSelectApp: (InstalledAppEntry) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = LanColors.BgElevated,
+        scrimColor = Color.Black.copy(alpha = 0.65f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(text = "Installed Apps (.apk)", style = LanTypography.headlineSmall)
+            if (apps.isEmpty()) {
+                Text(
+                    text = "Loading shareable installed applications...",
+                    style = LanTypography.bodyMedium
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(apps, key = { it.packageName }) { app ->
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            onClick = { onSelectApp(app) }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                LucideIcon(
+                                    iconRes = LucideIconRes.Package,
+                                    contentDescription = null,
+                                    tint = LanColors.AccentSuccess,
+                                    size = 20.dp
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.label,
+                                        style = LanTypography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${app.packageName} · ${Formatters.formatBytes(app.sizeBytes)}",
+                                        style = LanTypography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                LucideIcon(
+                                    iconRes = LucideIconRes.Plus,
+                                    contentDescription = "Add APK",
+                                    tint = LanColors.AccentPrimary,
+                                    size = 18.dp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PeerConnectSheet(
+    peers: List<PeerDevice>,
+    discoveryMode: DiscoveryMode,
+    onSelectPeer: (PeerDevice) -> Unit,
+    onManualConnect: (String) -> Unit,
+    onRefreshDiscovery: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var manualInput by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = LanColors.BgElevated,
+        scrimColor = Color.Black.copy(alpha = 0.65f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "Nearby Devices", style = LanTypography.headlineSmall)
+                StatusPill(
+                    label = discoveryMode.label,
+                    iconRes = LucideIconRes.RefreshCw,
+                    accentColor = LanColors.AccentPrimary,
+                    onClick = onRefreshDiscovery
+                )
+            }
+
+            if (peers.isEmpty()) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Text(
+                        text = "Searching local Wi-Fi / Hotspot... Open Receive on the target phone, or enter IP below.",
+                        style = LanTypography.bodyMedium
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(peers, key = { it.deviceId }) { peer ->
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
+                            accentGlow = LanColors.AccentPrimaryGlow,
+                            borderColor = LanColors.AccentPrimary.copy(alpha = 0.35f),
+                            contentPadding = PaddingValues(14.dp),
+                            onClick = { onSelectPeer(peer) }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                LucideIcon(
+                                    iconRes = LucideIconRes.Smartphone,
+                                    contentDescription = null,
+                                    tint = LanColors.AccentPrimary,
+                                    size = 20.dp
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(text = peer.name, style = LanTypography.titleMedium)
+                                    Text(
+                                        text = peer.ipAddress ?: "Local LAN",
+                                        style = LanTypography.labelSmall
+                                    )
+                                }
+                                StatusPill(
+                                    label = "Send",
+                                    iconRes = LucideIconRes.Send,
+                                    accentColor = LanColors.AccentSuccess
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text(text = "Manual IP / Pairing Link Fallback", style = LanTypography.labelMedium)
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (manualInput.isEmpty()) {
+                            Text(
+                                text = "e.g. 192.168.43.1 or landropx://pair?...",
+                                style = LanTypography.bodyMedium,
+                                color = LanColors.TextMuted
+                            )
+                        }
+                        BasicTextField(
+                            value = manualInput,
+                            onValueChange = { manualInput = it },
+                            textStyle = TabularMetricStyle,
+                            cursorBrush = SolidColor(LanColors.AccentPrimary),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    StatusPill(
+                        label = "Connect",
+                        iconRes = LucideIconRes.Send,
+                        accentColor = LanColors.AccentPrimary,
+                        onClick = { onManualConnect(manualInput) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReceiveListeningSheet(
+    localIp: String?,
+    pairingUri: String,
+    pin: String,
+    discoveryMode: DiscoveryMode,
+    onStopReceiving: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(pairingUri) {
+        qrBitmap = QrBitmapGenerator.generate(pairingUri, sizePx = 440)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = LanColors.BgElevated,
+        scrimColor = Color.Black.copy(alpha = 0.65f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(text = "Ready to Receive", style = LanTypography.headlineSmall)
+                    Text(text = discoveryMode.label, style = LanTypography.labelSmall)
+                }
+                StatusPill(
+                    label = "Stop",
+                    iconRes = LucideIconRes.Close,
+                    accentColor = LanColors.AccentDanger,
+                    onClick = onStopReceiving
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(160.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White)
+                    .padding(8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val bmp = qrBitmap
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Receive pairing QR",
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    LucideIcon(
+                        iconRes = LucideIconRes.QrCode,
+                        contentDescription = null,
+                        tint = LanColors.BgCanvas,
+                        size = 96.dp
+                    )
+                }
+            }
+
+            Text(
+                text = "Local IP: ${localIp ?: "Unavailable"}:47822",
+                style = TabularMetricStyle
+            )
+            StatusPill(
+                label = "PIN $pin · Saved to Downloads/LanDropX",
+                iconRes = LucideIconRes.ShieldCheck,
+                accentColor = LanColors.AccentSuccess
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickSourceCard(
+    title: String,
+    iconRes: Int,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        modifier = modifier,
+        cornerRadius = 16.dp,
+        borderColor = accent.copy(alpha = 0.35f),
+        contentPadding = PaddingValues(12.dp),
+        onClick = onClick
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(
+                    iconRes = iconRes,
+                    contentDescription = title,
+                    tint = accent,
+                    size = 18.dp
+                )
+            }
+            Text(
+                text = title,
+                style = LanTypography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

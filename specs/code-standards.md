@@ -64,7 +64,7 @@
   - `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`
   - `NEARBY_WIFI_DEVICES` (`android:usesPermissionFlags="neverForLocation"`, API 33+)
   - `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION` (`android:maxSdkVersion="32"`, requested *only* when user starts Phone-to-Phone discovery on API <= 32, with manual IP fallback if denied)
-  - `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`
+  - `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK` (bounded partial wake lock during active transfers)
   - `POST_NOTIFICATIONS` (API 33+, requested when starting transfer/server)
   - `WRITE_EXTERNAL_STORAGE` (`android:maxSdkVersion="28"`)
   - Optional `CAMERA` (requested *only* if user taps QR Scanner, with immediate IP/PIN fallback if denied)

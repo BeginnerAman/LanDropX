@@ -111,7 +111,7 @@ fun HomeHubScreen(
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Text(
-                        text = "No trusted devices paired yet. Pair once to auto-reconnect.",
+                        text = "No nearby or trusted devices yet. Tap Send or Receive to connect.",
                         style = LanTypography.bodyMedium
                     )
                 }

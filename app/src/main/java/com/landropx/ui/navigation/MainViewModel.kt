@@ -1,9 +1,11 @@
 package com.landropx.ui.navigation
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.landropx.data.ShellStateRepository
+import com.landropx.data.TransferCoordinator
+import com.landropx.data.TransferEvent
 import com.landropx.di.AppContainer
 import com.landropx.engine.model.ActiveTransferState
 import com.landropx.engine.model.BrowserServerState
@@ -12,7 +14,9 @@ import com.landropx.engine.model.PeerDevice
 import com.landropx.engine.model.SmartTextNote
 import com.landropx.engine.model.TransferSummary
 import com.landropx.platform.AdSlotProvider
-import kotlinx.coroutines.Job
+import com.landropx.platform.discovery.DiscoveryMode
+import com.landropx.platform.storage.InstalledAppEntry
+import com.landropx.platform.storage.OutboundFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,77 +30,161 @@ enum class AppDestination {
     SMART_TEXT
 }
 
+enum class ActiveSheet {
+    NONE,
+    LAPTOP_BROWSER,
+    SEND_OPTIONS,
+    APK_PICKER,
+    PEER_CONNECT,
+    RECEIVE_LISTENING
+}
+
 class MainViewModel(
-    private val repository: ShellStateRepository,
+    private val coordinator: TransferCoordinator,
     val adSlotProvider: AdSlotProvider
 ) : ViewModel() {
 
-    val linkStatus: StateFlow<LocalLinkStatus> = repository.linkStatus
-    val trustedDevices: StateFlow<List<PeerDevice>> = repository.trustedDevices
-    val browserServer: StateFlow<BrowserServerState> = repository.browserServer
-    val activeTransfer: StateFlow<ActiveTransferState> = repository.activeTransfer
-    val lastSummary: StateFlow<TransferSummary> = repository.lastSummary
-    val smartTextNotes: StateFlow<List<SmartTextNote>> = repository.smartTextNotes
+    val linkStatus: StateFlow<LocalLinkStatus> = coordinator.linkStatus
+    val discoveredPeers: StateFlow<List<PeerDevice>> = coordinator.discoveredPeers
+    val discoveryMode: StateFlow<DiscoveryMode> = coordinator.discoveryMode
+    val pendingFiles: StateFlow<List<OutboundFile>> = coordinator.pendingOutboundFiles
+    val browserServer: StateFlow<BrowserServerState> = coordinator.browserServer
+    val activeTransfer: StateFlow<ActiveTransferState> = coordinator.activeTransfer
+    val lastSummary: StateFlow<TransferSummary> = coordinator.lastSummary
+    val smartTextNotes: StateFlow<List<SmartTextNote>> = coordinator.smartTextNotes
+    val receivePairingUri: StateFlow<String> = coordinator.receivePairingUri
+    val sessionPin: String = coordinator.sessionPin
 
     private val _destination = MutableStateFlow(AppDestination.HOME)
     val destination: StateFlow<AppDestination> = _destination.asStateFlow()
 
-    private val _isBrowserSheetOpen = MutableStateFlow(false)
-    val isBrowserSheetOpen: StateFlow<Boolean> = _isBrowserSheetOpen.asStateFlow()
+    private val _activeSheet = MutableStateFlow(ActiveSheet.NONE)
+    val activeSheet: StateFlow<ActiveSheet> = _activeSheet.asStateFlow()
 
-    private var previewJob: Job? = null
+    private val _installedApps = MutableStateFlow<List<InstalledAppEntry>>(emptyList())
+    val installedApps: StateFlow<List<InstalledAppEntry>> = _installedApps.asStateFlow()
+
+    private val _noticeBanner = MutableStateFlow<String?>(null)
+    val noticeBanner: StateFlow<String?> = _noticeBanner.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            coordinator.events.collect { event ->
+                when (event) {
+                    TransferEvent.NavigateToActiveTransfer -> {
+                        _activeSheet.value = ActiveSheet.NONE
+                        _destination.value = AppDestination.ACTIVE_TRANSFER
+                    }
+                    TransferEvent.NavigateToTransferComplete -> {
+                        _activeSheet.value = ActiveSheet.NONE
+                        _destination.value = AppDestination.TRANSFER_COMPLETE
+                    }
+                    is TransferEvent.ShowNotice -> showNotice(event.message)
+                }
+            }
+        }
+    }
 
     fun refreshNetwork() {
-        repository.refreshLinkStatus()
+        coordinator.refreshNetwork()
     }
 
     fun openBrowserSheet() {
-        repository.refreshLinkStatus()
-        _isBrowserSheetOpen.value = true
+        coordinator.refreshNetwork()
+        _activeSheet.value = ActiveSheet.LAPTOP_BROWSER
     }
 
-    fun closeBrowserSheet() {
-        _isBrowserSheetOpen.value = false
+    fun openSendSheet() {
+        coordinator.refreshNetwork()
+        _activeSheet.value = ActiveSheet.SEND_OPTIONS
+    }
+
+    fun openApkPicker() {
+        _activeSheet.value = ActiveSheet.APK_PICKER
+        coordinator.loadInstalledApps { apps ->
+            _installedApps.value = apps
+        }
+    }
+
+    fun openPeerConnect() {
+        coordinator.startPeerBrowsing()
+        _activeSheet.value = ActiveSheet.PEER_CONNECT
+    }
+
+    fun startReceiving() {
+        coordinator.startReceiving()
+        _activeSheet.value = ActiveSheet.RECEIVE_LISTENING
+    }
+
+    fun stopReceiving() {
+        coordinator.stopReceiving()
+        _activeSheet.value = ActiveSheet.NONE
+    }
+
+    fun closeSheet() {
+        if (_activeSheet.value == ActiveSheet.RECEIVE_LISTENING) {
+            coordinator.stopReceiving()
+        }
+        _activeSheet.value = ActiveSheet.NONE
     }
 
     fun toggleBrowserServer(enable: Boolean) {
-        repository.toggleBrowserServer(enable)
+        coordinator.toggleBrowserServer(enable)
     }
 
-    fun startSendShell() {
-        launchShellTransfer(peerName = "Select Peer (Phase 2)", modeLabel = "Local Wi-Fi")
+    fun addPickedUris(uris: List<Uri>) {
+        coordinator.addPickedUris(uris)
     }
 
-    fun startReceiveShell() {
-        launchShellTransfer(peerName = "Incoming Peer", modeLabel = "Listening")
+    fun addInstalledApk(entry: InstalledAppEntry) {
+        coordinator.addInstalledApk(entry)
+        _activeSheet.value = ActiveSheet.SEND_OPTIONS
     }
 
-    fun connectTrustedDevice(device: PeerDevice) {
-        launchShellTransfer(peerName = device.name, modeLabel = "Trusted Reconnect")
+    fun removePendingFile(id: String) {
+        coordinator.removePendingFile(id)
+    }
+
+    fun shareInLaptopMode() {
+        if (!browserServer.value.isRunning) {
+            coordinator.toggleBrowserServer(true)
+        }
+        _activeSheet.value = ActiveSheet.LAPTOP_BROWSER
+    }
+
+    fun sendToDiscoveredPeer(peer: PeerDevice) {
+        coordinator.sendToDiscoveredPeer(peer)
+    }
+
+    fun sendToManualInput(input: String) {
+        coordinator.sendToManualInput(input)
     }
 
     fun cancelActiveTransfer() {
-        previewJob?.cancel()
-        previewJob = null
-        repository.finishShellTransferPreview(wasCancelled = true)
-        _destination.value = AppDestination.TRANSFER_COMPLETE
+        coordinator.cancelActiveTransfer()
     }
 
     fun openSmartText() {
+        _activeSheet.value = ActiveSheet.NONE
         _destination.value = AppDestination.SMART_TEXT
     }
 
     fun sendSmartText(text: String) {
-        repository.addShellSmartText(text)
+        coordinator.addLocalTextNote(text)
     }
 
     fun navigateHome() {
         _destination.value = AppDestination.HOME
     }
 
+    fun sendMore() {
+        _destination.value = AppDestination.HOME
+        openSendSheet()
+    }
+
     fun handleBack(): Boolean {
-        if (_isBrowserSheetOpen.value) {
-            _isBrowserSheetOpen.value = false
+        if (_activeSheet.value != ActiveSheet.NONE) {
+            closeSheet()
             return true
         }
         return when (_destination.value) {
@@ -113,14 +201,13 @@ class MainViewModel(
         }
     }
 
-    private fun launchShellTransfer(peerName: String, modeLabel: String) {
-        previewJob?.cancel()
-        repository.startShellTransferPreview(peerName = peerName, modeLabel = modeLabel)
-        _destination.value = AppDestination.ACTIVE_TRANSFER
-        previewJob = viewModelScope.launch {
-            delay(1800L)
-            repository.finishShellTransferPreview(wasCancelled = false)
-            _destination.value = AppDestination.TRANSFER_COMPLETE
+    private fun showNotice(message: String) {
+        _noticeBanner.value = message
+        viewModelScope.launch {
+            delay(3500L)
+            if (_noticeBanner.value == message) {
+                _noticeBanner.value = null
+            }
         }
     }
 
@@ -130,7 +217,7 @@ class MainViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return MainViewModel(
-                        repository = container.shellRepository,
+                        coordinator = container.transferCoordinator,
                         adSlotProvider = container.adSlotProvider
                     ) as T
                 }

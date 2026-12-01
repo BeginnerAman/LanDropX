@@ -1,17 +1,33 @@
 package com.landropx.di
 
 import android.content.Context
-import com.landropx.data.ShellStateRepository
+import com.landropx.data.TransferCoordinator
 import com.landropx.platform.AdSlotProvider
-import com.landropx.platform.LinkStatusProvider
 import com.landropx.platform.NoOpAdSlotProvider
-import com.landropx.platform.ShellLinkStatusProvider
+import com.landropx.platform.discovery.LocalDiscoveryManager
+import com.landropx.platform.network.LocalNetworkManager
+import com.landropx.platform.server.LaptopHttpServer
+import com.landropx.platform.storage.StorageManager
+import com.landropx.platform.transfer.TcpTransferEngine
 
 /**
  * Lightweight manual dependency container (avoids Hilt/Dagger APK overhead).
  */
 class AppContainer(appContext: Context) {
-    val linkStatusProvider: LinkStatusProvider = ShellLinkStatusProvider(appContext)
-    val shellRepository: ShellStateRepository = ShellStateRepository(linkStatusProvider)
+    val networkManager = LocalNetworkManager(appContext)
+    val storageManager = StorageManager(appContext)
+    val discoveryManager = LocalDiscoveryManager(appContext, networkManager)
+    val tcpEngine = TcpTransferEngine(networkManager, storageManager)
+    val httpServer = LaptopHttpServer(appContext, networkManager, storageManager)
+
+    val transferCoordinator = TransferCoordinator(
+        appContext = appContext,
+        networkManager = networkManager,
+        discoveryManager = discoveryManager,
+        storageManager = storageManager,
+        tcpEngine = tcpEngine,
+        httpServer = httpServer
+    )
+
     val adSlotProvider: AdSlotProvider = NoOpAdSlotProvider()
 }
