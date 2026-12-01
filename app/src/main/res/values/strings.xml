@@ -16,8 +16,59 @@
     <string name="action_open_wifi_settings">Wi-Fi Settings</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
-    <string name="phase1_ready_title">Local Network Ready</string>
-    <string name="phase1_ready_body_format">Device IP %1$s on %2$s is ready for %3$s. QR pairing and file transfer screens activate in Phase 2.</string>
-    <string name="role_send">sending</string>
-    <string name="role_receive">receiving</string>
+    <string name="action_done">Done</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_back">Back</string>
+
+    <string name="picker_title">Select Payloads</string>
+    <string name="picker_tab_apps">Apps (.apk)</string>
+    <string name="picker_tab_files">Files &amp; Media</string>
+    <string name="picker_search_apps">Search installed apps</string>
+    <string name="picker_no_apps">No launchable user apps found.</string>
+    <string name="picker_split_apk_badge">Base APK (split app)</string>
+    <string name="picker_add_files">Choose Files &amp; Archives</string>
+    <string name="picker_add_media">Choose Photos &amp; Videos</string>
+    <string name="picker_empty_files">Pick documents, archives, .apk files, photos, or videos to send.</string>
+    <string name="picker_selected_summary">%1$d selected · %2$s</string>
+    <string name="picker_continue_qr">Generate QR &amp; Send</string>
+
+    <string name="connect_sending_badge">Sending %1$d files (%2$s)</string>
+    <string name="connect_receiving_badge">Ready to Receive</string>
+    <string name="connect_waiting_peer">Waiting for peer to connect…</string>
+    <string name="connect_connecting_peer">Connecting to %1$s…</string>
+    <string name="connect_pin_label">PIN</string>
+    <string name="connect_ip_label">Host IP</string>
+    <string name="connect_copied">Copied</string>
+    <string name="connect_switch_to_qr">Camera issue? Switch to QR</string>
+    <string name="connect_switch_to_scan">Can\'t scan? Switch to Scan</string>
+    <string name="connect_direction_sending">Transfer direction stays unchanged (You are still Sending)</string>
+    <string name="connect_direction_receiving">Transfer direction stays unchanged (You are still Receiving)</string>
+    <string name="connect_manual_button">Enter IP / PIN manually</string>
+    <string name="connect_manual_title">Manual IP &amp; PIN</string>
+    <string name="connect_manual_ip_hint">Host IP (e.g. 192.168.1.12 or ip:port)</string>
+    <string name="connect_manual_pin_hint">6-digit PIN</string>
+    <string name="connect_manual_submit">Connect</string>
+    <string name="connect_camera_denied_title">Camera Permission Needed</string>
+    <string name="connect_camera_denied_body">Grant camera access to scan the QR code, or switch to QR mode so the other device scans yours.</string>
+    <string name="connect_grant_camera">Grant Camera</string>
+    <string name="connect_switch_qr_primary">Switch to QR Mode</string>
+    <string name="connect_invalid_qr">Invalid LanDropX QR code.</string>
+    <string name="connect_invalid_manual">Enter a valid local IPv4 address and 4–8 character PIN.</string>
+
+    <string name="transfer_sending_to">Sending to %1$s</string>
+    <string name="transfer_receiving_from">Receiving from %1$s</string>
+    <string name="transfer_batch_count">%1$d / %2$d</string>
+    <string name="transfer_queue_title">Queue</string>
+    <string name="transfer_mode_zero_copy">Zero-Copy</string>
+    <string name="transfer_mode_buffered">Buffered</string>
+    <string name="transfer_queue_pending">Pending</string>
+    <string name="transfer_queue_active">Active</string>
+    <string name="transfer_queue_done">Done</string>
+    <string name="transfer_queue_skipped">Skipped</string>
+
+    <string name="outcome_complete_title">Transfer Complete</string>
+    <string name="outcome_cancelled_title">Transfer Cancelled</string>
+    <string name="outcome_failed_title">Transfer Interrupted</string>
+    <string name="outcome_summary_files">%1$d of %2$d files</string>
+    <string name="outcome_summary_size">Total %1$s · Avg %2$s · %3$s</string>
 </resources>

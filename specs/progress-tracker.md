@@ -1,7 +1,7 @@
 # LanDropX v2 — Progress Tracker
 
-**Current Status:** `Phase 1 Complete — Ready for Phase 2 Confirmation`  
-**Active Phase:** `Phase 1 (Done — Green CI Run 46698808330)` -> Next: `Phase 2`  
+**Current Status:** `Phase 2 Implemented — Verifying via GitHub Actions CI`  
+**Active Phase:** `Phase 2 (In Progress — CI Verification)` -> Next: `Phase 3`  
 **Last Updated:** `2026-12-01`
 
 ---
@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | Clean-slate architectural & UX specifications | `[x] Complete` | All 6 `specs/*.md` files written |
 | **Phase 1** | Skeleton, GitHub Actions CI, Reactive Wi-Fi Engine & Dark Liquid Glass Home UI | `[x] Complete` | `testDebugUnitTest`, `lintDebug`, `assembleDebug` pass |
-| **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[ ] Pending` | Loopback transfer + cancel + role-swap tests pass |
+| **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[-] Verifying CI` | Loopback transfer + cancel + role-swap tests pass |
 | **Phase 3** | Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32, Storage Pre-Check & Live Queue | `[ ] Pending` | Resume, CRC32, storage check & queue tests pass |
 | **Phase 4** | Foreground Speed Lock, 1-Tap Install/Open, Quiet Ad Slot & Play Store R8 Release | `[ ] Pending` | Release `.aab`/`.apk` builds cleanly via CI + Phase 4 tests pass |
 
@@ -36,12 +36,12 @@
 - [x] JVM unit tests (`LocalNetworkResolverTest`, `HomeViewModelTest`) and CI verification (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
 
 ## Phase 2: QR Connection with Broken-Camera Role Swap + Zero-Copy / Fallback Transfer Engine & Working Cancel
-- [ ] Sender payload picker: Installed Apps (`.apk` via `<queries>`) + multi-file SAF/Photo Picker.
-- [ ] QR codec (`ldx://v2?...` via `zxing:core`), CameraX + ZXing live scanner, mandatory **"Camera issue? Switch to QR / Scan"** toggle preserving Sender/Receiver roles, and Manual IP/PIN modal.
-- [ ] Length-prefixed binary control protocol + role-decoupled `HELLO` handshake.
-- [ ] `ZeroCopySender` (`FileChannel.transferTo()` bounded slices) + automatic fallback to pooled direct `ByteBuffer` adaptive chunking (`64 KB–256 KB`).
-- [ ] Active Transfer Screen (`tnum`, single-line metric rows, zero overlap) + `SocketRegistry` instant Cancel (cancels `Job` + closes raw sockets + cleans incomplete files).
-- [ ] JVM unit tests for QR codec, role-swap handshake, loopback zero-copy + fallback transfer, and instant socket-close cancel.
+- [x] Sender payload picker: Installed Apps (`.apk` via `<queries>`) + multi-file SAF/Photo Picker.
+- [x] QR codec (`ldx://v2?...` via `zxing:core`), CameraX + ZXing live scanner, mandatory **"Camera issue? Switch to QR / Scan"** toggle preserving Sender/Receiver roles, and Manual IP/PIN modal.
+- [x] Length-prefixed binary control protocol + role-decoupled `HELLO` handshake.
+- [x] `ZeroCopySender` (`FileChannel.transferTo()` bounded slices) + automatic fallback to pooled direct `ByteBuffer` adaptive chunking (`64 KB–256 KB`).
+- [x] Active Transfer Screen (`tnum`, single-line metric rows, zero overlap) + `SocketRegistry` instant Cancel (cancels `Job` + closes raw sockets + cleans incomplete files).
+- [-] JVM unit tests for QR codec, role-swap handshake, loopback zero-copy + fallback transfer, and instant socket-close cancel.
 
 ## Phase 3: Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32 Integrity, Storage Pre-Check & Live Queue Controls
 - [ ] `StorageSpaceChecker` (`StatFs` pre-transfer check + upfront insufficient-storage alert).
@@ -70,6 +70,11 @@
 | Network Engine | `app/src/main/java/com/landropx/app/core/network/LocalNetworkState.kt`, `LocalNetworkResolver.kt`, `LocalNetworkMonitor.kt`, `WifiSettingsLauncher.kt` | Phase 1 |
 | Liquid Glass UI & Home | `app/src/main/java/com/landropx/app/ui/theme/{Color,Type,Theme}.kt`, `app/src/main/java/com/landropx/app/ui/components/{LiquidGlassBackground,GlassCard,StatusPill,OpaqueModalDialog}.kt`, `app/src/main/java/com/landropx/app/ui/screens/home/{HomeViewModel,HomeScreen}.kt`, `app/src/main/java/com/landropx/app/MainActivity.kt` | Phase 1 |
 | Unit Tests (Phase 1) | `app/src/test/java/com/landropx/app/core/network/LocalNetworkResolverTest.kt`, `app/src/test/java/com/landropx/app/ui/screens/home/HomeViewModelTest.kt` | Phase 1 |
+| Storage & Payloads | `app/src/main/java/com/landropx/app/core/storage/{TransferPayload,InstalledAppsRepository,FileUriResolver,TargetFileWriter}.kt` | Phase 2 |
+| Protocol & Handshake | `app/src/main/java/com/landropx/app/core/protocol/{QrPairingCodec,QrBitmapGenerator,WireProtocol,HandshakeCoordinator}.kt` | Phase 2 |
+| Transfer Engine | `app/src/main/java/com/landropx/app/core/transfer/{SocketRegistry,AdaptiveChunkSizer,TransferFormatters,TransferSessionModels,ZeroCopyFileTransfer,TransferEngine}.kt` | Phase 2 |
+| Picker, Connect & Transfer UI | `ui/screens/picker/*`, `ui/screens/connect/{QrScannerView,ConnectViewModel,ConnectScreen}.kt`, `ui/screens/transfer/ActiveTransferScreen.kt`, `ui/screens/complete/TransferOutcomeScreen.kt`, `ui/navigation/LanDropXAppRoot.kt` | Phase 2 |
+| Unit Tests (Phase 2) | `QrPairingCodecTest.kt`, `WireProtocolTest.kt`, `HandshakeCoordinatorTest.kt`, `AdaptiveChunkSizerTest.kt`, `TransferEngineLoopbackTest.kt`, `ConnectViewModelTest.kt`, `PayloadCategoryClassifierTest.kt` | Phase 2 |
 
 ---
 
@@ -78,3 +83,4 @@
 | :--- | :--- | :--- | :--- |
 | `2026-12-01` | Phase 0 | Authored all 6 clean-slate v2 specification documents under `specs/`. | Verified only `specs/*.md` created; zero application code written. |
 | `2026-12-01` | Phase 1 | Built clean-slate v2 `:app` skeleton, GitHub Actions CI (`ci.yml`), Play-Store-safe manifest, offline-first `LocalNetworkResolver` & `LocalNetworkMonitor`, Dark Liquid Glass theme/components/Lucide icons, `HomeScreen` + `HomeViewModel`, and unit tests. | GitHub Actions run `46698808330` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
+| `2026-12-01` | Phase 2 | Implemented payload picker (installed APKs + SAF/Media), `ldx://v2` QR codec + CameraX/ZXing scanner + broken-camera role swap + manual fallback, binary framing, role-decoupled `HandshakeCoordinator`, `ZeroCopyFileTransfer` + direct `ByteBuffer` fallback, `ActiveTransferScreen`, `SocketRegistry` instant Cancel, and Phase 2 unit tests. | Pending GitHub Actions CI run. |
