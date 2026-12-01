@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,19 +29,26 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.landropx.app.R
+import com.landropx.app.core.smarttext.SmartTextEntry
 import com.landropx.app.core.storage.TransferRole
 import com.landropx.app.core.transfer.QueueItemStatus
 import com.landropx.app.core.transfer.TransferFormatters
@@ -49,7 +57,9 @@ import com.landropx.app.core.transfer.TransferQueueItemState
 import com.landropx.app.core.transfer.TransferSessionState
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
+import com.landropx.app.ui.components.OpaqueModalDialog
 import com.landropx.app.ui.screens.picker.categoryIconRes
+import com.landropx.app.ui.screens.smarttext.SmartTextEntryRow
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
 import java.util.Locale
@@ -67,11 +77,14 @@ private val QueueSkipIconModifier = Modifier.size(16.dp)
 @Composable
 fun ActiveTransferScreen(
     state: TransferSessionState.Transferring,
+    smartTextEntries: List<SmartTextEntry> = emptyList(),
+    onSendSmartText: (String) -> Unit = {},
     onPauseResumeClick: () -> Unit,
     onAddFilesPicked: (List<Uri>) -> Unit,
     onSkipFileClick: (Int) -> Unit,
     onCancelClick: () -> Unit,
 ) {
+    var showTextSheet by remember { mutableStateOf(false) }
     val addFilesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -322,28 +335,57 @@ fun ActiveTransferScreen(
                                 }
                             }
 
-                            if (state.role == TransferRole.SENDER) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
+                                    onClick = { showTextSheet = true },
                                     shape = AddFilesShape,
-                                    border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.45f)),
+                                    border = BorderStroke(1.dp, LanDropColors.GlassElevatedBorder),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.height(34.dp),
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.ic_lucide_plus),
+                                        painter = painterResource(R.drawable.ic_lucide_message_square_text),
                                         contentDescription = null,
                                         tint = LanDropColors.AccentPrimary,
-                                        modifier = Modifier.size(15.dp),
+                                        modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(modifier = Modifier.size(5.dp))
                                     Text(
-                                        text = stringResource(R.string.transfer_action_add_files),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = if (smartTextEntries.isNotEmpty()) {
+                                            "${stringResource(R.string.smart_text_transfer_pill)} (${smartTextEntries.size})"
+                                        } else {
+                                            stringResource(R.string.smart_text_transfer_pill)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
                                         color = LanDropColors.AccentPrimary,
                                         maxLines = 1,
                                         softWrap = false,
                                     )
+                                }
+
+                                if (state.role == TransferRole.SENDER) {
+                                    OutlinedButton(
+                                        onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
+                                        shape = AddFilesShape,
+                                        border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.45f)),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(34.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lucide_plus),
+                                            contentDescription = null,
+                                            tint = LanDropColors.AccentPrimary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(modifier = Modifier.size(5.dp))
+                                        Text(
+                                            text = stringResource(R.string.transfer_action_add_files),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = LanDropColors.AccentPrimary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -441,6 +483,120 @@ fun ActiveTransferScreen(
                             softWrap = false,
                         )
                     }
+                }
+            }
+        }
+    }
+
+    if (showTextSheet) {
+        ActiveTransferSmartTextModal(
+            entries = smartTextEntries,
+            onSendText = onSendSmartText,
+            onDismiss = { showTextSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun ActiveTransferSmartTextModal(
+    entries: List<SmartTextEntry>,
+    onSendText: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var draft by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val copiedFeedback = stringResource(R.string.connect_copied)
+    val noDialerMsg = stringResource(R.string.smart_text_no_dialer)
+    val noBrowserMsg = stringResource(R.string.smart_text_no_browser)
+
+    OpaqueModalDialog(onDismissRequest = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.smart_text_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lucide_x),
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = LanDropColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 4,
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.smart_text_input_hint),
+                    color = LanDropColors.TextMuted,
+                )
+            },
+            shape = ActionButtonShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = LanDropColors.TextPrimary,
+                unfocusedTextColor = LanDropColors.TextPrimary,
+                focusedBorderColor = LanDropColors.AccentPrimary,
+                unfocusedBorderColor = LanDropColors.GlassBorder,
+            ),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Button(
+            onClick = {
+                if (draft.isNotBlank()) {
+                    onSendText(draft)
+                    draft = ""
+                }
+            },
+            enabled = draft.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            shape = ActionButtonShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = LanDropColors.AccentPrimary,
+                contentColor = LanDropColors.CanvasBg,
+            ),
+        ) {
+            Text(text = stringResource(R.string.smart_text_send))
+        }
+        if (notice != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = notice!!,
+                style = MaterialTheme.typography.labelMedium,
+                color = LanDropColors.AccentSuccess,
+            )
+        }
+        if (entries.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(
+                    items = entries,
+                    key = { it.id },
+                    contentType = { "transfer_text_entry" },
+                ) { entry ->
+                    SmartTextEntryRow(
+                        entry = entry,
+                        context = context,
+                        copiedFeedback = copiedFeedback,
+                        noDialerMsg = noDialerMsg,
+                        noBrowserMsg = noBrowserMsg,
+                        onShowNotice = { msg, _ -> notice = msg },
+                    )
                 }
             }
         }

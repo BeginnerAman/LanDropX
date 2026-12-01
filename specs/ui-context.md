@@ -35,11 +35,11 @@
 
 ## §3. Screen-by-Screen Specification (Minimal Uncluttered Flow)
 ### §3.1 Screen 1 — Home Screen
-- **Top Bar:** `LanDropX` wordmark (left) + compact **Laptop Mode** pill toggle (`ic_lucide_laptop`) + Live Wi-Fi Status Pill (right):
+- **Top Bar:** `LanDropX` wordmark (left) + full unclipped Live Wi-Fi Status Pill (right):
   - `Ready`: `ic_lucide_wifi` (Emerald) + `Wi-Fi Ready · <IP>`
   - `WifiOnNoNetwork`: `ic_lucide_wifi` (Amber) + `Wi-Fi On · Connect to a network`
   - `Off`: `ic_lucide_wifi_off` (Rose) + `Wi-Fi Off`
-- **Main Content:** **Send** and **Receive** remain the two dominant hero Liquid Glass cards (`Send` with `ic_lucide_send` + `"Apps, photos, videos & files"`; `Receive` with `ic_lucide_download` + `"Scan QR or open receiver"`), followed by a slim, quiet **Smart Text** bar (`ic_lucide_message_square_text` + `"Smart Text · Notes, links & OTPs"`) tucked cleanly below the hero cards. Keep Home completely free of tabs, history clutter, or ad banners.
+- **Main Content:** **Send** and **Receive** remain the two dominant hero Liquid Glass cards (`Send` with `ic_lucide_send` + `"Apps, photos, videos & files"`; `Receive` with `ic_lucide_download` + `"Scan QR or open receiver"`), followed by a compact, balanced 2-tile utility row tucked quietly below (`Laptop` with `ic_lucide_laptop` + `"Browser Sync"` and `Smart Text` with `ic_lucide_message_square_text` + `"Phone & PC Notes"`). Keep Home completely free of tabs, history clutter, or ad banners, and never crowd the Top Bar Wi-Fi pill.
 - **Gating Behavior:**
   - Tapping Send/Receive when `Off`: opens opaque **Turn On Wi-Fi** modal (`Settings.Panel.ACTION_WIFI` / `ACTION_WIFI_SETTINGS`) and auto-proceeds once ready.
   - Tapping Send/Receive when `WifiOnNoNetwork`: opens opaque **Connect to a Wi-Fi or Hotspot** modal with quick Wi-Fi Settings button.
@@ -100,7 +100,7 @@
   - **Pairing QR & Smart Text:** Offline SVG/Canvas pairing QR when approval is needed, plus synchronized Smart Text quick note box (`/api/text`).
 
 ### §3.7 Screen 6 — Uncluttered Smart Text (Phase 6)
-- **Access & Layout:** Opened from the slim **Smart Text** bar below the Home hero cards (`ic_lucide_message_square_text`). Clean Dark Liquid Glass text composer (`<= 16 KB` counter), `Send / Sync` button, and recent synced snippets list (`LazyColumn` with stable keys).
+- **Access & Layout:** Opened from the **Smart Text** utility tile below Home hero cards (`ic_lucide_message_square_text`), or inline via the compact **Text** modal during active file transfers. Includes a clean **Phone-to-Phone Pairing** bar (`Show QR` / `Scan Phone` / `Manual IP & PIN` via `0x50 TEXT_SYNC` for standalone bidirectional mobile-to-mobile notes), Dark Liquid Glass text composer (`<= 16 KB` counter), `Send / Sync` button, and recent synced snippets list (`LazyColumn` with stable keys).
 - **Zero-Clutter Action Pills:** Plain text entries render **zero** extra chips. Only when offline local regex detection matches an entity do compact tinted pills appear inline below that snippet:
   - **OTP Detected:** `Copy OTP` pill (`ic_lucide_copy`)
   - **Phone Number Detected:** `Call` pill (`ic_lucide_phone`, `Intent.ACTION_DIAL`)

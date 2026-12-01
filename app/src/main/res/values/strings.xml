@@ -98,8 +98,9 @@
     <string name="notif_preparing">Preparing local Wi-Fi transfer…</string>
 
     <string name="home_laptop_pill">Laptop</string>
+    <string name="home_laptop_subtitle">Browser Sync</string>
     <string name="home_smart_text_title">Smart Text</string>
-    <string name="home_smart_text_subtitle">Quick notes, links &amp; OTPs</string>
+    <string name="home_smart_text_subtitle">Phone &amp; PC Notes</string>
 
     <string name="laptop_title">Laptop Mode</string>
     <string name="laptop_status_running">Browser Server Ready</string>
@@ -139,4 +140,13 @@
     <string name="smart_text_action_open_link">Open Link</string>
     <string name="smart_text_no_dialer">No dialer app available on this device.</string>
     <string name="smart_text_no_browser">No browser app available to open this link.</string>
+    <string name="smart_text_pair_title">Phone-to-Phone Pairing</string>
+    <string name="smart_text_pair_hint">Show QR on one phone and scan with the other to send notes live.</string>
+    <string name="smart_text_show_qr">Show QR</string>
+    <string name="smart_text_scan_phone">Scan QR</string>
+    <string name="smart_text_manual_connect">IP / PIN</string>
+    <string name="smart_text_disconnect">Disconnect</string>
+    <string name="smart_text_paired_with">Paired with %1$s · live mobile text sync</string>
+    <string name="smart_text_wifi_required">Connect both phones to the same Wi-Fi or hotspot first.</string>
+    <string name="smart_text_transfer_pill">Text</string>
 </resources>

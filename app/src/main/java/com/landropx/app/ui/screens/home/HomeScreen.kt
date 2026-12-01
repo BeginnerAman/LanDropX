@@ -3,8 +3,6 @@ package com.landropx.app.ui.screens.home
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -74,7 +71,6 @@ fun HomeScreen(
             ) {
                 TopBrandBar(
                     state = state,
-                    onLaptopClick = onLaptopClick,
                     onStatusPillClick = onStatusPillClick,
                 )
 
@@ -102,7 +98,25 @@ fun HomeScreen(
                         onClick = onReceiveClick,
                     )
 
-                    QuietSmartTextBar(onClick = onSmartTextClick)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        HomeUtilityTile(
+                            title = stringResource(R.string.home_laptop_pill),
+                            subtitle = stringResource(R.string.home_laptop_subtitle),
+                            iconRes = R.drawable.ic_lucide_laptop,
+                            modifier = Modifier.weight(1f),
+                            onClick = onLaptopClick,
+                        )
+                        HomeUtilityTile(
+                            title = stringResource(R.string.home_smart_text_title),
+                            subtitle = stringResource(R.string.home_smart_text_subtitle),
+                            iconRes = R.drawable.ic_lucide_message_square_text,
+                            modifier = Modifier.weight(1f),
+                            onClick = onSmartTextClick,
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -145,7 +159,6 @@ fun HomeScreen(
 @Composable
 private fun TopBrandBar(
     state: HomeUiState,
-    onLaptopClick: () -> Unit,
     onStatusPillClick: () -> Unit,
 ) {
     Row(
@@ -158,53 +171,26 @@ private fun TopBrandBar(
             style = MaterialTheme.typography.headlineMedium,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(end = 8.dp),
+            modifier = Modifier.padding(end = 10.dp),
         )
-        Row(
+        StatusPill(
+            networkState = state.networkState,
             modifier = Modifier.weight(1f, fill = false),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val laptopShape = RoundedCornerShape(999.dp)
-            Row(
-                modifier = Modifier
-                    .height(34.dp)
-                    .clip(laptopShape)
-                    .background(LanDropColors.GlassSurface, laptopShape)
-                    .border(BorderStroke(1.dp, LanDropColors.GlassBorder), laptopShape)
-                    .clickable(onClick = onLaptopClick)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lucide_laptop),
-                    contentDescription = stringResource(R.string.home_laptop_pill),
-                    tint = LanDropColors.AccentPrimary,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = stringResource(R.string.home_laptop_pill),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LanDropColors.TextPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-
-            StatusPill(
-                networkState = state.networkState,
-                modifier = Modifier.weight(1f, fill = false),
-                onClick = onStatusPillClick,
-            )
-        }
+            onClick = onStatusPillClick,
+        )
     }
 }
 
 @Composable
-private fun QuietSmartTextBar(onClick: () -> Unit) {
+private fun HomeUtilityTile(
+    title: String,
+    subtitle: String,
+    @DrawableRes iconRes: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     GlassCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         elevated = false,
         cornerRadius = 16.dp,
         borderColor = LanDropColors.GlassBorder,
@@ -213,9 +199,9 @@ private fun QuietSmartTextBar(onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -224,7 +210,7 @@ private fun QuietSmartTextBar(onClick: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_lucide_message_square_text),
+                    painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = LanDropColors.AccentPrimary,
                     modifier = Modifier.size(18.dp),
@@ -232,17 +218,19 @@ private fun QuietSmartTextBar(onClick: () -> Unit) {
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.home_smart_text_title),
+                    text = title,
                     style = MaterialTheme.typography.labelLarge,
                     color = LanDropColors.TextPrimary,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(R.string.home_smart_text_subtitle),
+                    text = subtitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = LanDropColors.TextSecondary,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -9,6 +9,7 @@ import com.landropx.app.core.http.LocalHttpServer
 import com.landropx.app.core.network.LocalNetworkMonitor
 import com.landropx.app.core.network.LocalNetworkResolver
 import com.landropx.app.core.protocol.HandshakeCoordinator
+import com.landropx.app.core.smarttext.SmartTextPeerSession
 import com.landropx.app.core.smarttext.SmartTextSyncManager
 import com.landropx.app.core.storage.AndroidStorageSpaceProvider
 import com.landropx.app.core.storage.AndroidTargetFileFactory
@@ -63,6 +64,15 @@ class AppContainer(context: Context) {
 
     val smartTextSyncManager: SmartTextSyncManager = SmartTextSyncManager()
 
+    private val localDeviceName: String =
+        Build.MODEL?.takeIf { it.isNotBlank() } ?: "LanDropX Phone"
+
+    val smartTextPeerSession: SmartTextPeerSession = SmartTextPeerSession(
+        dispatchers = dispatchers,
+        localDeviceName = localDeviceName,
+        syncManager = smartTextSyncManager,
+    )
+
     val socketRegistry: SocketRegistry = SocketRegistry()
     val handshakeCoordinator: HandshakeCoordinator = HandshakeCoordinator(socketRegistry)
     val transferEngine: TransferEngine = TransferEngine(
@@ -73,9 +83,9 @@ class AppContainer(context: Context) {
             smartTextSyncManager.onRemoteTextReceived(text, senderName)
         },
     ).also { engine ->
-        val localDeviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "LanDropX Phone"
         smartTextSyncManager.attachTcpSender { text ->
-            engine.sendTextOverActiveSession(text, localDeviceName)
+            smartTextPeerSession.sendText(text) ||
+                engine.sendTextOverActiveSession(text, localDeviceName)
         }
     }
 

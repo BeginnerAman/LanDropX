@@ -77,4 +77,22 @@ class HomeViewModelTest {
         assertEquals(1, reprobeCount)
         assertTrue(viewModel.uiState.value.networkState is LocalNetworkState.Off)
     }
+
+    @Test
+    fun `tapping Laptop when Off prompts EnableWifi and auto-proceeds to LAPTOP when Ready arrives`() = runTest {
+        val networkFlow = MutableStateFlow<LocalNetworkState>(LocalNetworkState.Off)
+        val viewModel = HomeViewModel(networkFlow, triggerReprobe = {})
+
+        viewModel.onLaptopTapped()
+        assertEquals(HomeModalState.EnableWifi, viewModel.uiState.value.modalState)
+        assertEquals(TransferEntryRole.LAPTOP, viewModel.uiState.value.pendingAction)
+
+        val ready = LocalNetworkState.Ready(ipv4 = "192.168.43.1", interfaceName = "wlan0")
+        networkFlow.value = ready
+        assertEquals(
+            HomeModalState.ReadyProceed(TransferEntryRole.LAPTOP, ready),
+            viewModel.uiState.value.modalState,
+        )
+        assertNull(viewModel.uiState.value.pendingAction)
+    }
 }

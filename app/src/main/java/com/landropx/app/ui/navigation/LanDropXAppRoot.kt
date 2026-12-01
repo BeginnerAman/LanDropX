@@ -76,6 +76,8 @@ fun LanDropXAppRoot(container: AppContainer) {
     val smartTextViewModel: SmartTextViewModel = viewModel(
         factory = SmartTextViewModel.factory(
             syncManager = container.smartTextSyncManager,
+            peerSession = container.smartTextPeerSession,
+            networkStateFlow = container.networkMonitor.state,
             transferStateFlow = container.transferEngine.state,
             laptopStateFlow = container.localHttpServer.state,
         ),
@@ -211,7 +213,16 @@ fun LanDropXAppRoot(container: AppContainer) {
                     currentRoute = AppScreenRoute.HOME
                 }
             }
-            AppScreenRoute.SMART_TEXT -> currentRoute = AppScreenRoute.HOME
+            AppScreenRoute.SMART_TEXT -> {
+                when {
+                    smartTextState.isScanningPhone -> smartTextViewModel.closeScanner()
+                    smartTextState.showManualModal -> smartTextViewModel.closeManualModal()
+                    else -> {
+                        smartTextViewModel.disconnectPeer()
+                        currentRoute = AppScreenRoute.HOME
+                    }
+                }
+            }
         }
     }
 
@@ -305,6 +316,8 @@ fun LanDropXAppRoot(container: AppContainer) {
             if (active != null) {
                 ActiveTransferScreen(
                     state = active,
+                    smartTextEntries = smartTextState.entries,
+                    onSendSmartText = { raw -> container.smartTextSyncManager.publishLocalText(raw) },
                     onPauseResumeClick = { container.transferEngine.togglePauseResume() },
                     onAddFilesPicked = { uris ->
                         uiScope.launch {
@@ -359,9 +372,20 @@ fun LanDropXAppRoot(container: AppContainer) {
 
         AppScreenRoute.SMART_TEXT -> SmartTextScreen(
             state = smartTextState,
-            onBack = { currentRoute = AppScreenRoute.HOME },
+            onBack = {
+                smartTextViewModel.disconnectPeer()
+                currentRoute = AppScreenRoute.HOME
+            },
             onTextChange = smartTextViewModel::updateComposerText,
             onSendClick = smartTextViewModel::sendNote,
+            onShowQrHost = smartTextViewModel::startQrHost,
+            onOpenScanner = smartTextViewModel::openScanner,
+            onCloseScanner = smartTextViewModel::closeScanner,
+            onPeerQrScanned = smartTextViewModel::onPeerQrScanned,
+            onOpenManualModal = smartTextViewModel::openManualModal,
+            onCloseManualModal = smartTextViewModel::closeManualModal,
+            onSubmitManual = smartTextViewModel::submitManualConnect,
+            onDisconnectPeer = smartTextViewModel::disconnectPeer,
             onShowNotice = smartTextViewModel::showTransientNotice,
         )
     }
