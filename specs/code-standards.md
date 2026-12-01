@@ -63,7 +63,7 @@
   - `INTERNET` (required by Android OS to open local `ServerSocket`/Wi-Fi sockets)
   - `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`
   - `NEARBY_WIFI_DEVICES` (`android:usesPermissionFlags="neverForLocation"`, API 33+)
-  - `ACCESS_FINE_LOCATION` (`android:maxSdkVersion="32"`, requested *only* when user starts Phone-to-Phone discovery on API <= 32, with manual IP fallback if denied)
+  - `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION` (`android:maxSdkVersion="32"`, requested *only* when user starts Phone-to-Phone discovery on API <= 32, with manual IP fallback if denied)
   - `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`
   - `POST_NOTIFICATIONS` (API 33+, requested when starting transfer/server)
   - `WRITE_EXTERNAL_STORAGE` (`android:maxSdkVersion="28"`)
