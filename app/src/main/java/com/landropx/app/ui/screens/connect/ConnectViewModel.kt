@@ -197,6 +197,20 @@ class ConnectViewModel(
             totalRamBytes = deviceTotalRamBytes,
             frequencyMhz = ready.frequencyMhz,
         )
+        val maxStreams = if (role == TransferRole.SENDER) {
+            AdaptiveChunkSizer.selectStreamCount(
+                totalFiles = outgoingPayloads.size,
+                isLowRamDevice = isLowRamDevice,
+                totalRamBytes = deviceTotalRamBytes,
+                frequencyMhz = ready.frequencyMhz,
+            )
+        } else {
+            AdaptiveChunkSizer.selectMaxSupportedStreams(
+                isLowRamDevice = isLowRamDevice,
+                totalRamBytes = deviceTotalRamBytes,
+                frequencyMhz = ready.frequencyMhz,
+            )
+        }
 
         pairingJob = viewModelScope.launch {
             _uiState.update {
@@ -235,6 +249,7 @@ class ConnectViewModel(
                         hostTransferRole = role,
                         localDeviceName = localDeviceLabel(),
                         chunkBytes = chunkBytes,
+                        maxStreams = maxStreams,
                     )
                 }
                 _uiState.update { it.copy(isListening = false, isConnecting = false) }
@@ -257,6 +272,22 @@ class ConnectViewModel(
         stopPairingInternal()
         socketRegistry.resetForNewSession()
 
+        val ready = networkStateFlow.value as? LocalNetworkState.Ready
+        val maxStreams = if (role == TransferRole.SENDER) {
+            AdaptiveChunkSizer.selectStreamCount(
+                totalFiles = outgoingPayloads.size,
+                isLowRamDevice = isLowRamDevice,
+                totalRamBytes = deviceTotalRamBytes,
+                frequencyMhz = ready?.frequencyMhz,
+            )
+        } else {
+            AdaptiveChunkSizer.selectMaxSupportedStreams(
+                isLowRamDevice = isLowRamDevice,
+                totalRamBytes = deviceTotalRamBytes,
+                frequencyMhz = ready?.frequencyMhz,
+            )
+        }
+
         pairingJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -271,6 +302,7 @@ class ConnectViewModel(
                         target = target,
                         localTransferRole = role,
                         localDeviceName = localDeviceLabel(),
+                        maxStreams = maxStreams,
                     )
                 }
                 _uiState.update { it.copy(isConnecting = false) }

@@ -4,6 +4,8 @@ import com.landropx.app.core.storage.SourceFileHandle
 import com.landropx.app.core.storage.TargetFileHandle
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
@@ -15,42 +17,57 @@ import java.nio.channels.NonReadableChannelException
 import java.nio.channels.ReadableByteChannel
 import java.nio.channels.SocketChannel
 import java.nio.channels.WritableByteChannel
+import java.util.zip.CRC32
+
+data class SendFileResult(
+    val mode: TransferPathMode,
+    val crc32: Long,
+)
+
+class FileSkippedException(val fileId: Int) : IOException("Skipped file $fileId")
 
 /**
  * Transfers file payloads using kernel zero-copy FileChannel.transferTo() in bounded slices
  * whenever a seekable FileChannel is available, automatically falling back to reusable direct
  * ByteBuffer adaptive chunked streaming for virtual/SAF streams.
- *
- * Hard rule: zero whole-file RAM buffering.
+ * Supports byte-level pause/resume gates, per-file live skip, and CRC32 verification.
  */
 class ZeroCopyFileTransfer {
 
     suspend fun sendFile(
+        fileId: Int,
         sourceHandle: SourceFileHandle,
         totalBytes: Long,
         startOffset: Long,
         socketChannel: SocketChannel,
         chunkBytes: Int,
         socketRegistry: SocketRegistry,
+        pauseGate: StateFlow<Boolean>,
+        isFileSkipped: () -> Boolean,
         onModeSelected: (TransferPathMode) -> Unit,
         onBytesSent: (deltaBytes: Long) -> Unit,
-    ): TransferPathMode {
-        var sentTotal = startOffset.coerceAtLeast(0L)
-        if (sentTotal >= totalBytes) return TransferPathMode.ZERO_COPY_CHANNEL
-
+    ): SendFileResult {
+        var sentTotal = startOffset.coerceIn(0L, totalBytes.coerceAtLeast(0L))
         val fileChannel = sourceHandle.openChannel()
+
         if (fileChannel != null) {
             try {
                 socketRegistry.register(fileChannel)
                 onModeSelected(TransferPathMode.ZERO_COPY_CHANNEL)
                 var position = sentTotal
                 var zeroWriteCount = 0
+                var usedFallback = false
 
                 while (position < totalBytes) {
                     currentCoroutineContext().ensureActive()
-                    if (socketRegistry.isCancelled) {
-                        throw CancellationAbortException()
+                    if (socketRegistry.isCancelled) throw CancellationAbortException()
+                    if (isFileSkipped()) throw FileSkippedException(fileId)
+                    if (pauseGate.value) {
+                        pauseGate.first { !it || socketRegistry.isCancelled || isFileSkipped() }
+                        if (socketRegistry.isCancelled) throw CancellationAbortException()
+                        if (isFileSkipped()) throw FileSkippedException(fileId)
                     }
+
                     val remaining = totalBytes - position
                     val sliceSize = minOf(remaining, ZERO_COPY_SLICE_BYTES)
                     val transferred = try {
@@ -59,8 +76,8 @@ class ZeroCopyFileTransfer {
                         if (isSocketOrCancelAbort(ex, socketChannel, socketRegistry)) {
                             throw ex
                         }
-                        // Source FD does not support sendfile/transferTo (e.g., virtual/pipe SAF FD).
                         sentTotal = position
+                        usedFallback = true
                         break
                     }
 
@@ -73,34 +90,45 @@ class ZeroCopyFileTransfer {
                         zeroWriteCount++
                         if (zeroWriteCount >= 2) {
                             sentTotal = position
+                            usedFallback = true
                             break
                         }
                     }
                 }
 
-                if (sentTotal >= totalBytes) {
-                    return TransferPathMode.ZERO_COPY_CHANNEL
+                if (!usedFallback && sentTotal >= totalBytes) {
+                    val crc = Crc32Calculator.computeFileChannelPrefix(fileChannel, totalBytes)
+                    return SendFileResult(
+                        mode = TransferPathMode.ZERO_COPY_CHANNEL,
+                        crc32 = crc,
+                    )
                 }
             } finally {
                 socketRegistry.closeQuietly(fileChannel)
             }
         }
 
-        // Automatic fallback to reusable direct ByteBuffer chunked streaming.
+        // Automatic fallback to reusable direct ByteBuffer streaming with single-pass CRC32.
         onModeSelected(TransferPathMode.DIRECT_BUFFER_FALLBACK)
+        val crc = CRC32()
         val inputStream = sourceHandle.openFallbackStream()
         socketRegistry.register(inputStream)
         try {
-            skipFully(inputStream, sentTotal)
+            hashAndSkipPrefix(inputStream, sentTotal, crc)
             val directBuffer = ByteBuffer.allocateDirect(chunkBytes)
             val scratch = ByteArray(chunkBytes)
             var remaining = totalBytes - sentTotal
 
             while (remaining > 0L) {
                 currentCoroutineContext().ensureActive()
-                if (socketRegistry.isCancelled) {
-                    throw CancellationAbortException()
+                if (socketRegistry.isCancelled) throw CancellationAbortException()
+                if (isFileSkipped()) throw FileSkippedException(fileId)
+                if (pauseGate.value) {
+                    pauseGate.first { !it || socketRegistry.isCancelled || isFileSkipped() }
+                    if (socketRegistry.isCancelled) throw CancellationAbortException()
+                    if (isFileSkipped()) throw FileSkippedException(fileId)
                 }
+
                 val toRead = minOf(remaining, scratch.size.toLong()).toInt()
                 val read = inputStream.read(scratch, 0, toRead)
                 if (read < 0) {
@@ -108,6 +136,7 @@ class ZeroCopyFileTransfer {
                 }
                 if (read == 0) continue
 
+                crc.update(scratch, 0, read)
                 directBuffer.clear()
                 directBuffer.put(scratch, 0, read)
                 directBuffer.flip()
@@ -119,26 +148,45 @@ class ZeroCopyFileTransfer {
         } finally {
             socketRegistry.closeQuietly(inputStream)
         }
-        return TransferPathMode.DIRECT_BUFFER_FALLBACK
+        return SendFileResult(
+            mode = TransferPathMode.DIRECT_BUFFER_FALLBACK,
+            crc32 = crc.value,
+        )
     }
 
     suspend fun receiveFile(
+        fileId: Int,
         socketChannel: ReadableByteChannel,
         targetHandle: TargetFileHandle,
         payloadLength: Long,
         chunkBytes: Int,
         socketRegistry: SocketRegistry,
+        pauseGate: StateFlow<Boolean>,
+        isFileSkipped: () -> Boolean,
         onBytesReceived: (deltaBytes: Long) -> Unit,
-    ) {
-        if (payloadLength <= 0L) return
+    ): Long {
+        val crc = CRC32()
+        if (targetHandle.resumeOffset > 0L) {
+            targetHandle.updatePrefixCrc32(targetHandle.resumeOffset, crc)
+        }
+        if (payloadLength <= 0L) {
+            return crc.value
+        }
+
         val buffer = ByteBuffer.allocateDirect(chunkBytes)
         var remaining = payloadLength
 
         while (remaining > 0L) {
             currentCoroutineContext().ensureActive()
-            if (socketRegistry.isCancelled) {
-                throw CancellationAbortException()
+            if (socketRegistry.isCancelled) throw CancellationAbortException()
+            if (isFileSkipped()) throw FileSkippedException(fileId)
+            if (pauseGate.value) {
+                targetHandle.flushProgress()
+                pauseGate.first { !it || socketRegistry.isCancelled || isFileSkipped() }
+                if (socketRegistry.isCancelled) throw CancellationAbortException()
+                if (isFileSkipped()) throw FileSkippedException(fileId)
             }
+
             buffer.clear()
             if (remaining < buffer.capacity()) {
                 buffer.limit(remaining.toInt())
@@ -150,10 +198,12 @@ class ZeroCopyFileTransfer {
             if (read == 0) continue
 
             buffer.flip()
+            Crc32Calculator.updateFromBuffer(crc, buffer)
             targetHandle.writeFully(buffer)
             remaining -= read
             onBytesReceived(read.toLong())
         }
+        return crc.value
     }
 
     suspend fun writeFully(
@@ -187,16 +237,16 @@ class ZeroCopyFileTransfer {
         buffer.flip()
     }
 
-    private fun skipFully(input: InputStream, bytesToSkip: Long) {
-        var remaining = bytesToSkip
-        val discard = ByteArray(8192)
+    private fun hashAndSkipPrefix(input: InputStream, bytesToHash: Long, crc: CRC32) {
+        if (bytesToHash <= 0L) return
+        val buf = ByteArray(64 * 1024)
+        var remaining = bytesToHash
         while (remaining > 0L) {
-            val skipped = input.skip(remaining)
-            if (skipped > 0L) {
-                remaining -= skipped
-            } else {
-                val read = input.read(discard, 0, minOf(remaining, discard.size.toLong()).toInt())
-                if (read < 0) throw EOFException("Source stream ended before offset $bytesToSkip")
+            val toRead = minOf(remaining, buf.size.toLong()).toInt()
+            val read = input.read(buf, 0, toRead)
+            if (read < 0) throw EOFException("Source stream ended before offset $bytesToHash")
+            if (read > 0) {
+                crc.update(buf, 0, read)
                 remaining -= read
             }
         }

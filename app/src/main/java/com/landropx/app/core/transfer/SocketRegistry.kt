@@ -7,7 +7,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thread-safe owner for all active sockets, channels, file descriptors, and incomplete targets.
- * Closing this registry immediately unblocks any thread stuck in accept/read/write/transferTo.
+ * Closing on Cancel immediately unblocks blocking I/O and deletes incomplete .part/pending files;
+ * closing on unexpected drop or pause preserves partial targets for byte-level resume.
  */
 class SocketRegistry {
     private val closeables = ConcurrentHashMap.newKeySet<Closeable>()
@@ -64,11 +65,14 @@ class SocketRegistry {
             closeables.remove(resource)
             runCatching { resource.close() }
         }
-        if (deleteIncompleteTargets) {
-            val targets = activeTargets.toList()
-            activeTargets.clear()
-            for (target in targets) {
+
+        val targets = activeTargets.toList()
+        activeTargets.clear()
+        for (target in targets) {
+            if (deleteIncompleteTargets) {
                 runCatching { target.abortAndDelete() }
+            } else {
+                runCatching { target.closePreservingPartial() }
             }
         }
     }

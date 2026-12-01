@@ -5,6 +5,8 @@ import com.landropx.app.core.network.LocalNetworkState
 import com.landropx.app.core.protocol.HandshakeCoordinator
 import com.landropx.app.core.storage.OutgoingPayloadItem
 import com.landropx.app.core.storage.PayloadCategory
+import com.landropx.app.core.storage.StorageSpaceChecker
+import com.landropx.app.core.storage.StorageSpaceProvider
 import com.landropx.app.core.storage.TransferRole
 import com.landropx.app.core.transfer.SocketRegistry
 import com.landropx.app.core.transfer.TransferEngine
@@ -45,12 +47,15 @@ class ConnectViewModelTest {
     fun `broken-camera role swap toggles QR and Scan without flipping Sender or Receiver role`() = runTest {
         val networkFlow = MutableStateFlow<LocalNetworkState>(LocalNetworkState.Off)
         val registry = SocketRegistry()
+        val storageChecker = StorageSpaceChecker(object : StorageSpaceProvider {
+            override fun queryAvailableBytes(): Long = 10L * 1024L * 1024L * 1024L
+        })
         val viewModel = ConnectViewModel(
             dispatchers = dispatchers,
             networkStateFlow = networkFlow,
             socketRegistry = registry,
             handshakeCoordinator = HandshakeCoordinator(registry),
-            transferEngine = TransferEngine(dispatchers, registry),
+            transferEngine = TransferEngine(dispatchers, registry, storageChecker),
             deviceTotalRamBytes = 4L * 1024 * 1024 * 1024,
             isLowRamDevice = false,
             onStartTransfer = { _, _, _ -> },

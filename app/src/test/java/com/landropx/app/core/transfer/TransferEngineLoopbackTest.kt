@@ -8,6 +8,8 @@ import com.landropx.app.core.storage.FileTargetHandle
 import com.landropx.app.core.storage.OutgoingPayloadItem
 import com.landropx.app.core.storage.PayloadCategory
 import com.landropx.app.core.storage.SourceFileHandle
+import com.landropx.app.core.storage.StorageSpaceChecker
+import com.landropx.app.core.storage.StorageSpaceProvider
 import com.landropx.app.core.storage.TargetFileFactory
 import com.landropx.app.core.storage.TargetFileHandle
 import com.landropx.app.core.storage.TransferRole
@@ -17,7 +19,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,6 +43,10 @@ class TransferEngineLoopbackTest {
         override val main: CoroutineDispatcher = Dispatchers.IO
     }
 
+    private val ampleStorageChecker = StorageSpaceChecker(object : StorageSpaceProvider {
+        override fun queryAvailableBytes(): Long = 50L * 1024L * 1024L * 1024L
+    })
+
     @Test
     fun `loopback zero-copy transfer delivers exact bytes and completes`() = runBlocking {
         val payloadBytes = ByteArray(1_500_000) { (it * 31).toByte() }
@@ -52,8 +57,8 @@ class TransferEngineLoopbackTest {
         val receiverRegistry = SocketRegistry()
         val (senderSession, receiverSession) = createPairedLoopbackSessions(senderRegistry, receiverRegistry)
 
-        val senderEngine = TransferEngine(testDispatchers, senderRegistry)
-        val receiverEngine = TransferEngine(testDispatchers, receiverRegistry)
+        val senderEngine = TransferEngine(testDispatchers, senderRegistry, ampleStorageChecker)
+        val receiverEngine = TransferEngine(testDispatchers, receiverRegistry, ampleStorageChecker)
 
         val item = OutgoingPayloadItem(
             id = "1",
@@ -99,8 +104,8 @@ class TransferEngineLoopbackTest {
         val receiverRegistry = SocketRegistry()
         val (senderSession, receiverSession) = createPairedLoopbackSessions(senderRegistry, receiverRegistry)
 
-        val senderEngine = TransferEngine(testDispatchers, senderRegistry)
-        val receiverEngine = TransferEngine(testDispatchers, receiverRegistry)
+        val senderEngine = TransferEngine(testDispatchers, senderRegistry, ampleStorageChecker)
+        val receiverEngine = TransferEngine(testDispatchers, receiverRegistry, ampleStorageChecker)
 
         val item = OutgoingPayloadItem(
             id = "2",
@@ -144,8 +149,8 @@ class TransferEngineLoopbackTest {
         val receiverRegistry = SocketRegistry()
         val (senderSession, receiverSession) = createPairedLoopbackSessions(senderRegistry, receiverRegistry)
 
-        val senderEngine = TransferEngine(testDispatchers, senderRegistry)
-        val receiverEngine = TransferEngine(testDispatchers, receiverRegistry)
+        val senderEngine = TransferEngine(testDispatchers, senderRegistry, ampleStorageChecker)
+        val receiverEngine = TransferEngine(testDispatchers, receiverRegistry, ampleStorageChecker)
 
         val item = OutgoingPayloadItem(
             id = "3",
@@ -173,7 +178,7 @@ class TransferEngineLoopbackTest {
                         override fun read(b: ByteArray, off: Int, len: Int): Int {
                             if (emitted >= totalSize) return -1
                             if (emitted > 128_000L) {
-                                Thread.sleep(20) // Simulate sustained active stream before cancel.
+                                Thread.sleep(20)
                             }
                             val chunk = minOf(len.toLong(), totalSize - emitted, 16_384L).toInt()
                             emitted += chunk
@@ -186,7 +191,6 @@ class TransferEngineLoopbackTest {
             },
         )
 
-        // Wait until receiver has started actively receiving bytes.
         withTimeout(5_000) {
             receiverEngine.state.first {
                 it is TransferSessionState.Transferring && it.totalBytesTransferred > 0L
@@ -205,7 +209,6 @@ class TransferEngineLoopbackTest {
         assertTrue("Expected instant cancel under 500ms, took ${elapsedMs}ms", elapsedMs < 500L)
         assertTrue(receiverRegistry.isCancelled)
 
-        // Ensure incomplete .part file and final file do not remain.
         val leftoverFiles = destDir.listFiles().orEmpty()
         assertFalse(leftoverFiles.any { it.name.endsWith(".part") || it.name == "large_video.mp4" })
 
@@ -230,12 +233,14 @@ class TransferEngineLoopbackTest {
                     hostTransferRole = TransferRole.SENDER,
                     localDeviceName = "Sender",
                     chunkBytes = AdaptiveChunkSizer.CHUNK_64_KB,
+                    maxStreams = 1,
                 )
             }
             val receiverSession = receiverCoord.connectAsClient(
                 target = QrPairingPayload("127.0.0.1", listeners.controlPort, pin, TransferRole.SENDER),
                 localTransferRole = TransferRole.RECEIVER,
                 localDeviceName = "Receiver",
+                maxStreams = 1,
             )
             val senderSession = senderFuture.get(5, TimeUnit.SECONDS)
             return senderSession to receiverSession
@@ -255,15 +260,21 @@ class TransferEngineLoopbackTest {
     }
 
     private fun testTargetFactory(destDir: File): TargetFileFactory = object : TargetFileFactory {
-        override fun createTarget(
+        override fun queryTrustedResumeOffset(fileName: String, category: PayloadCategory, expectedSizeBytes: Long): Long = 0L
+
+        override fun createOrResumeTarget(
             fileId: Int,
             fileName: String,
             mimeType: String,
             category: PayloadCategory,
+            expectedSizeBytes: Long,
+            resumeOffset: Long,
         ): TargetFileHandle {
             val part = File(destDir, ".$fileName.$fileId.part")
             val finalFile = File(destDir, fileName)
             return FileTargetHandle(fileName, part, finalFile)
         }
+
+        override fun deletePartialForKey(fileName: String, category: PayloadCategory, expectedSizeBytes: Long) = Unit
     }
 }

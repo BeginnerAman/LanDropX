@@ -35,4 +35,13 @@ class AdaptiveChunkSizerTest {
             AdaptiveChunkSizer.selectChunkBytes(isLowRamDevice = false, totalRamBytes = fourGb, frequencyMhz = null),
         )
     }
+
+    @Test
+    fun `selects 1 stream for single file and 2 to 4 streams for multi-file batches`() {
+        assertEquals(1, AdaptiveChunkSizer.selectStreamCount(1, isLowRamDevice = false, totalRamBytes = fourGb, frequencyMhz = 5180))
+        assertEquals(2, AdaptiveChunkSizer.selectStreamCount(12, isLowRamDevice = true, totalRamBytes = fourGb, frequencyMhz = 5180))
+        assertEquals(2, AdaptiveChunkSizer.selectStreamCount(12, isLowRamDevice = false, totalRamBytes = fourGb, frequencyMhz = 2412))
+        assertEquals(3, AdaptiveChunkSizer.selectStreamCount(4, isLowRamDevice = false, totalRamBytes = fourGb, frequencyMhz = 5180))
+        assertEquals(4, AdaptiveChunkSizer.selectStreamCount(25, isLowRamDevice = false, totalRamBytes = fourGb, frequencyMhz = 5180))
+    }
 }

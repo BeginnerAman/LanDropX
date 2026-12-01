@@ -9,43 +9,79 @@ import com.landropx.app.core.protocol.PairedSession
 import com.landropx.app.core.protocol.WireProtocol
 import com.landropx.app.core.storage.OutgoingPayloadItem
 import com.landropx.app.core.storage.SourceFileHandle
+import com.landropx.app.core.storage.StorageSpaceChecker
 import com.landropx.app.core.storage.TargetFileFactory
+import com.landropx.app.core.storage.TargetFileHandle
 import com.landropx.app.core.storage.TransferRole
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
+import java.net.Socket
 import java.nio.ByteBuffer
+import java.nio.channels.SocketChannel
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Orchestrates single/batch active transfers over a PairedSession and guarantees
- * instant working Cancel (cancels coroutine Job + closes sockets + deletes incomplete targets).
+ * Multi-stream pipelined transfer coordinator supporting:
+ * - Pre-transfer & incremental StatFs storage space checks
+ * - Byte-level pause & resume (.part / MediaStore IS_PENDING + ResumeJournal)
+ * - Fast CRC32 integrity verification prior to finalization
+ * - 2-4 persistent TCP sockets pipelining small & large files without handshake stalls
+ * - Live QUEUE_ADD & QUEUE_SKIP without dropping the session
+ * - Instant working Cancel (cancels Job + closes sockets + deletes incomplete files)
  */
 class TransferEngine(
     private val dispatchers: DispatcherProvider,
     private val socketRegistry: SocketRegistry,
+    private val storageSpaceChecker: StorageSpaceChecker,
     private val fileTransfer: ZeroCopyFileTransfer = ZeroCopyFileTransfer(),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
     private val _state = MutableStateFlow<TransferSessionState>(TransferSessionState.Idle)
     val state: StateFlow<TransferSessionState> = _state.asStateFlow()
 
-    private val activeControlSocket = AtomicReference<java.net.Socket?>(null)
+    private val controlWriteMutex = Mutex()
+    private val activeControlSocket = AtomicReference<Socket?>(null)
     private val activeRole = AtomicReference(TransferRole.SENDER)
     private val cancelTriggered = AtomicBoolean(false)
+    private val isPaused = MutableStateFlow(false)
+
+    private val skippedFileIds = ConcurrentHashMap.newKeySet<Int>()
+    private val activeStreamByFileId = ConcurrentHashMap<Int, SocketChannel>()
+    private val activeTargetByFileId = ConcurrentHashMap<Int, TargetFileHandle>()
+
     @Volatile
     private var activeJob: Job? = null
 
+    @Volatile
+    private var senderRuntime: SenderSessionRuntime? = null
+
     fun resetToIdle() {
         cancelTriggered.set(false)
+        isPaused.value = false
         activeControlSocket.set(null)
+        senderRuntime = null
+        skippedFileIds.clear()
+        activeStreamByFileId.clear()
+        activeTargetByFileId.clear()
         _state.value = TransferSessionState.Idle
     }
 
@@ -68,23 +104,54 @@ class TransferEngine(
         }
     }
 
+    fun togglePauseResume() {
+        val control = activeControlSocket.get() ?: return
+        val nextPaused = !isPaused.value
+        isPaused.value = nextPaused
+        scope.launch {
+            sendControlFrameSafe(
+                control,
+                if (nextPaused) ControlFrame.TransferPause else ControlFrame.TransferResume,
+            )
+        }
+        val current = _state.value
+        if (current is TransferSessionState.Transferring) {
+            _state.value = current.copy(isPaused = nextPaused)
+        }
+    }
+
+    fun skipQueuedFile(fileId: Int) {
+        if (!skippedFileIds.add(fileId)) return
+        val control = activeControlSocket.get()
+        scope.launch {
+            if (control != null) {
+                sendControlFrameSafe(control, ControlFrame.QueueSkip(fileId))
+            }
+        }
+        handleLocalSkipEffects(fileId)
+    }
+
+    suspend fun addFilesToActiveQueue(newItems: List<OutgoingPayloadItem>): Boolean {
+        val runtime = senderRuntime ?: return false
+        if (newItems.isEmpty() || cancelTriggered.get()) return false
+        return runtime.enqueueFiles(newItems)
+    }
+
     /**
      * Instant working cancel:
-     * 1. Marks session cancelled.
-     * 2. Sends best-effort non-blocking TRANSFER_CANCEL control frame.
-     * 3. Cancels active coroutine Job.
-     * 4. Closes every socket/channel/FD immediately so blocking I/O unblocks in <50ms.
-     * 5. Deletes incomplete target files and updates UI state immediately.
+     * 1. Marks session cancelled and releases pause gate.
+     * 2. Closes data channels & deletes incomplete targets immediately (< 5ms).
+     * 3. Sends best-effort non-blocking TRANSFER_CANCEL control frame.
+     * 4. Cancels coroutine Job and updates UI state immediately.
      */
     fun cancelTransfer(reason: String = "Cancelled by user") {
         if (!cancelTriggered.compareAndSet(false, true)) return
         val role = activeRole.get()
         val control = activeControlSocket.get()
+        isPaused.value = false
         activeJob?.cancel()
 
         scope.launch {
-            // Unblock active data channels and delete incomplete targets immediately,
-            // while giving control socket a brief non-blocking window to notify peer.
             socketRegistry.closeAllExcept(keep = control, deleteIncompleteTargets = true)
             if (control != null && !control.isClosed) {
                 val notifyJob = launch {
@@ -95,7 +162,7 @@ class TransferEngine(
                         )
                     }
                 }
-                kotlinx.coroutines.delay(50L)
+                delay(50L)
                 notifyJob.cancel()
             }
             socketRegistry.closeQuietly(control)
@@ -111,6 +178,11 @@ class TransferEngine(
     ) {
         activeJob?.cancel()
         cancelTriggered.set(false)
+        isPaused.value = false
+        skippedFileIds.clear()
+        activeStreamByFileId.clear()
+        activeTargetByFileId.clear()
+        senderRuntime = null
         activeRole.set(role)
         activeControlSocket.set(session.controlSocket)
 
@@ -118,24 +190,27 @@ class TransferEngine(
             try {
                 block()
             } catch (_: CancellationException) {
-                if (!cancelTriggered.get()) {
-                    socketRegistry.closeAllImmediately(deleteIncompleteTargets = true)
+                val userCancelled = cancelTriggered.get()
+                socketRegistry.closeAllImmediately(deleteIncompleteTargets = userCancelled)
+                if (userCancelled && _state.value !is TransferSessionState.Cancelled) {
                     _state.value = TransferSessionState.Cancelled(role, "Transfer cancelled")
                 }
             } catch (ex: Throwable) {
-                val cancelled = cancelTriggered.get() || socketRegistry.isCancelled
-                socketRegistry.closeAllImmediately(deleteIncompleteTargets = true)
-                if (cancelled) {
+                val userCancelled = cancelTriggered.get()
+                // Preserve partial .part / MediaStore files on unexpected Wi-Fi drop or pause for resume!
+                socketRegistry.closeAllImmediately(deleteIncompleteTargets = userCancelled)
+                if (userCancelled) {
                     if (_state.value !is TransferSessionState.Cancelled) {
                         _state.value = TransferSessionState.Cancelled(role, "Cancelled")
                     }
-                } else {
+                } else if (_state.value !is TransferSessionState.InsufficientStorage) {
                     _state.value = TransferSessionState.Failed(
                         role = role,
                         message = ex.message?.ifBlank { null } ?: "Transfer connection lost",
                     )
                 }
             } finally {
+                senderRuntime = null
                 activeControlSocket.set(null)
             }
         }
@@ -143,22 +218,24 @@ class TransferEngine(
 
     private suspend fun runSenderSession(
         session: PairedSession,
-        items: List<OutgoingPayloadItem>,
+        initialItems: List<OutgoingPayloadItem>,
         sourceOpener: (OutgoingPayloadItem) -> SourceFileHandle,
-    ) {
-        val manifest = items.mapIndexed { idx, item ->
+    ) = coroutineScope {
+        val nextFileId = AtomicInteger(0)
+        val initialEntries = initialItems.map { item ->
+            val id = nextFileId.incrementAndGet()
             ManifestFileEntry(
-                fileId = idx + 1,
+                fileId = id,
                 name = item.name,
                 mimeType = item.mimeType,
                 sizeBytes = item.sizeBytes,
                 category = item.category,
-            )
+            ) to item
         }
 
-        WireProtocol.writeControlFrame(
-            session.controlSocket.getOutputStream(),
-            ControlFrame.ManifestOffer(manifest),
+        sendControlFrameOrThrow(
+            session.controlSocket,
+            ControlFrame.ManifestOffer(initialEntries.map { it.first }),
         )
 
         val response = WireProtocol.readControlFrame(session.controlSocket.getInputStream())
@@ -166,288 +243,877 @@ class TransferEngine(
             cancelTriggered.set(true)
             socketRegistry.closeAllImmediately(deleteIncompleteTargets = false)
             _state.value = TransferSessionState.Cancelled(TransferRole.SENDER, response.reason)
-            return
+            return@coroutineScope
         }
-        if (response !is ControlFrame.ManifestResponse || !response.accepted) {
-            val msg = (response as? ControlFrame.ManifestResponse)?.errorCode ?: "Peer declined transfer"
-            throw IOException(msg)
+        if (response !is ControlFrame.ManifestResponse) {
+            throw IOException("Unexpected response to manifest offer")
+        }
+        if (!response.accepted) {
+            if (response.errorCode == ERROR_INSUFFICIENT_STORAGE) {
+                socketRegistry.closeAllImmediately(deleteIncompleteTargets = false)
+                _state.value = TransferSessionState.InsufficientStorage(
+                    role = TransferRole.SENDER,
+                    requiredBytes = response.requiredBytes,
+                    availableBytes = response.availableBytes,
+                )
+                return@coroutineScope
+            }
+            throw IOException(response.errorCode.ifBlank { "Peer declined transfer" })
         }
 
-        val remoteCancelWatcher = launchRemoteCancelWatcher(session, TransferRole.SENDER)
-        val totalBatchBytes = items.sumOf { it.sizeBytes }
-        val queue = items.mapIndexed { idx, item ->
-            TransferQueueItemState(
-                fileId = idx + 1,
-                name = item.name,
-                sizeBytes = item.sizeBytes,
-                category = item.category,
-                status = QueueItemStatus.PENDING,
-            )
-        }.toMutableList()
+        val queueLock = Any()
+        val queueItems = ArrayList<TransferQueueItemState>()
+        val dispatchChannel = Channel<QueuedSendTask>(Channel.UNLIMITED)
+        val remainingTasks = AtomicInteger(0)
+        val totalBatchBytes = AtomicLong(0L)
+        val preResumedBytes = AtomicLong(0L)
+        val sessionTransferredBytes = AtomicLong(0L)
+        val lastActiveMode = AtomicReference<TransferPathMode?>(null)
+        val inlineAlert = AtomicReference<String?>(null)
+        val activeFileName = AtomicReference(initialEntries.firstOrNull()?.second?.name ?: "")
+        val activeFileCategory = AtomicReference(
+            initialEntries.firstOrNull()?.second?.category ?: com.landropx.app.core.storage.PayloadCategory.OTHER,
+        )
+        val activeFileBytes = AtomicLong(0L)
+        val activeFileTotal = AtomicLong(initialEntries.firstOrNull()?.second?.sizeBytes ?: 0L)
+        val completedOrDoneCount = AtomicInteger(0)
 
+        synchronized(queueLock) {
+            for ((entry, item) in initialEntries) {
+                val resumeOffset = (response.resumeOffsets[entry.fileId] ?: 0L).coerceIn(0L, item.sizeBytes)
+                preResumedBytes.addAndGet(resumeOffset)
+                totalBatchBytes.addAndGet(item.sizeBytes)
+                queueItems.add(
+                    TransferQueueItemState(
+                        fileId = entry.fileId,
+                        name = item.name,
+                        sizeBytes = item.sizeBytes,
+                        category = item.category,
+                        status = QueueItemStatus.PENDING,
+                        bytesTransferred = resumeOffset,
+                    ),
+                )
+                remainingTasks.incrementAndGet()
+                dispatchChannel.trySend(QueuedSendTask(entry.fileId, item, resumeOffset))
+            }
+        }
+
+        val pendingQueueAddAck = AtomicReference<CompletableDeferred<ControlFrame.QueueAddAck>?>(null)
+        val pausedDurationMs = AtomicLong(0L)
+        val pauseStartedAtMs = AtomicLong(0L)
         val startTimeMs = System.currentTimeMillis()
-        var totalSent = 0L
-        var lastEmitMs = 0L
-        var activeMode: TransferPathMode? = null
+        val lastEmitMs = AtomicLong(0L)
 
-        try {
-            for (index in items.indices) {
-                val item = items[index]
-                val fileId = index + 1
-                queue[index] = queue[index].copy(status = QueueItemStatus.ACTIVE)
+        fun updateQueueItem(fileId: Int, transform: (TransferQueueItemState) -> TransferQueueItemState) {
+            synchronized(queueLock) {
+                val idx = queueItems.indexOfFirst { it.fileId == fileId }
+                if (idx >= 0) {
+                    queueItems[idx] = transform(queueItems[idx])
+                }
+            }
+        }
 
-                var fileSent = 0L
-                val emitProgress: (Boolean) -> Unit = { force ->
-                    val now = System.currentTimeMillis()
-                    if (force || now - lastEmitMs >= PROGRESS_THROTTLE_MS) {
-                        lastEmitMs = now
-                        val elapsedMs = (now - startTimeMs).coerceAtLeast(1L)
-                        val speed = (totalSent * 1000L) / elapsedMs
-                        val remainingBytes = (totalBatchBytes - totalSent).coerceAtLeast(0L)
-                        val eta = if (speed > 0L) remainingBytes / speed else null
-                        _state.value = TransferSessionState.Transferring(
-                            role = TransferRole.SENDER,
-                            peerName = session.peerDeviceName,
-                            currentIndex = index + 1,
-                            totalFiles = items.size,
-                            currentFileName = item.name,
-                            currentFileCategory = item.category,
-                            currentFileBytesTransferred = fileSent,
-                            currentFileTotalBytes = item.sizeBytes,
-                            totalBytesTransferred = totalSent,
-                            totalBatchBytes = totalBatchBytes,
-                            speedBytesPerSec = speed,
-                            etaSeconds = eta,
-                            queueItems = queue.toList(),
-                            activeTransferMode = activeMode,
-                        )
+        fun emitProgress(force: Boolean) {
+            val now = System.currentTimeMillis()
+            val prev = lastEmitMs.get()
+            if (!force && now - prev < PROGRESS_THROTTLE_MS) return
+            if (!force && !lastEmitMs.compareAndSet(prev, now)) return
+            if (force) lastEmitMs.set(now)
+
+            val pausedExtra = if (isPaused.value && pauseStartedAtMs.get() > 0L) {
+                now - pauseStartedAtMs.get()
+            } else {
+                0L
+            }
+            val activeElapsedMs = (now - startTimeMs - pausedDurationMs.get() - pausedExtra).coerceAtLeast(1L)
+            val sentNow = sessionTransferredBytes.get()
+            val totalDone = preResumedBytes.get() + sentNow
+            val batchTotal = totalBatchBytes.get()
+            val speed = (sentNow * 1000L) / activeElapsedMs
+            val remainingBytes = (batchTotal - totalDone).coerceAtLeast(0L)
+            val eta = if (speed > 0L && !isPaused.value) remainingBytes / speed else null
+
+            val (snapshot, totalCount) = synchronized(queueLock) {
+                queueItems.toList() to queueItems.size
+            }
+            val currentIdx = (completedOrDoneCount.get() + 1).coerceAtMost(totalCount.coerceAtLeast(1))
+
+            _state.value = TransferSessionState.Transferring(
+                role = TransferRole.SENDER,
+                peerName = session.peerDeviceName,
+                currentIndex = currentIdx,
+                totalFiles = totalCount,
+                currentFileName = activeFileName.get(),
+                currentFileCategory = activeFileCategory.get(),
+                currentFileBytesTransferred = activeFileBytes.get(),
+                currentFileTotalBytes = activeFileTotal.get(),
+                totalBytesTransferred = totalDone,
+                totalBatchBytes = batchTotal,
+                speedBytesPerSec = if (isPaused.value) 0L else speed,
+                etaSeconds = eta,
+                queueItems = snapshot,
+                activeTransferMode = lastActiveMode.get(),
+                isPaused = isPaused.value,
+                activeStreams = session.dataChannels.size,
+                inlineAlertMessage = inlineAlert.get(),
+            )
+        }
+
+        val pauseMonitorJob = launch {
+            isPaused.collect { paused ->
+                val now = System.currentTimeMillis()
+                if (paused) {
+                    pauseStartedAtMs.compareAndSet(0L, now)
+                } else {
+                    val started = pauseStartedAtMs.getAndSet(0L)
+                    if (started > 0L) {
+                        pausedDurationMs.addAndGet((now - started).coerceAtLeast(0L))
                     }
                 }
-
-                emitProgress(true)
-                val headerBuf = WireProtocol.encodeDataHeader(
-                    DataFileHeader(fileId = fileId, offset = 0L, payloadLength = item.sizeBytes),
-                )
-                fileTransfer.writeFully(session.dataChannel, headerBuf, socketRegistry)
-
-                sourceOpener(item).use { handle ->
-                    activeMode = fileTransfer.sendFile(
-                        sourceHandle = handle,
-                        totalBytes = item.sizeBytes,
-                        startOffset = 0L,
-                        socketChannel = session.dataChannel,
-                        chunkBytes = session.chunkBytes,
-                        socketRegistry = socketRegistry,
-                        onModeSelected = { mode -> activeMode = mode },
-                        onBytesSent = { delta ->
-                            fileSent += delta
-                            totalSent += delta
-                            emitProgress(false)
-                        },
-                    )
-                }
-
-                val trailerBuf = WireProtocol.encodeDataTrailer(DataFileTrailer(crc32 = 0L))
-                fileTransfer.writeFully(session.dataChannel, trailerBuf, socketRegistry)
-
-                queue[index] = queue[index].copy(status = QueueItemStatus.COMPLETED)
                 emitProgress(true)
             }
+        }
 
-            WireProtocol.writeControlFrame(
-                session.controlSocket.getOutputStream(),
-                ControlFrame.SessionComplete(completedCount = items.size, totalBytes = totalSent),
+        senderRuntime = object : SenderSessionRuntime {
+            override suspend fun enqueueFiles(newItems: List<OutgoingPayloadItem>): Boolean {
+                val entries = newItems.map { item ->
+                    val id = nextFileId.incrementAndGet()
+                    ManifestFileEntry(
+                        fileId = id,
+                        name = item.name,
+                        mimeType = item.mimeType,
+                        sizeBytes = item.sizeBytes,
+                        category = item.category,
+                    ) to item
+                }
+                val ackDeferred = CompletableDeferred<ControlFrame.QueueAddAck>()
+                if (!pendingQueueAddAck.compareAndSet(null, ackDeferred)) {
+                    return false
+                }
+                try {
+                    sendControlFrameOrThrow(
+                        session.controlSocket,
+                        ControlFrame.QueueAdd(entries.map { it.first }),
+                    )
+                    val ack = ackDeferred.await()
+                    if (!ack.accepted) {
+                        inlineAlert.set(
+                            if (ack.errorCode == ERROR_INSUFFICIENT_STORAGE) {
+                                "Not enough space on receiver for added files."
+                            } else {
+                                ack.errorCode.ifBlank { "Unable to add files to queue." }
+                            },
+                        )
+                        emitProgress(true)
+                        return false
+                    }
+                    synchronized(queueLock) {
+                        if (dispatchChannel.isClosedForSend) return false
+                        for ((entry, item) in entries) {
+                            val offset = (ack.resumeOffsets[entry.fileId] ?: 0L).coerceIn(0L, item.sizeBytes)
+                            preResumedBytes.addAndGet(offset)
+                            totalBatchBytes.addAndGet(item.sizeBytes)
+                            queueItems.add(
+                                TransferQueueItemState(
+                                    fileId = entry.fileId,
+                                    name = item.name,
+                                    sizeBytes = item.sizeBytes,
+                                    category = item.category,
+                                    status = QueueItemStatus.PENDING,
+                                    bytesTransferred = offset,
+                                ),
+                            )
+                            remainingTasks.incrementAndGet()
+                            dispatchChannel.trySend(QueuedSendTask(entry.fileId, item, offset))
+                        }
+                    }
+                    inlineAlert.set(null)
+                    emitProgress(true)
+                    return true
+                } finally {
+                    pendingQueueAddAck.set(null)
+                }
+            }
+        }
+
+        val controlReaderJob = launch {
+            try {
+                while (!socketRegistry.isCancelled) {
+                    when (val frame = WireProtocol.readControlFrame(session.controlSocket.getInputStream())) {
+                        is ControlFrame.TransferPause -> isPaused.value = true
+                        is ControlFrame.TransferResume -> isPaused.value = false
+                        is ControlFrame.TransferCancel -> {
+                            cancelTriggered.set(true)
+                            isPaused.value = false
+                            socketRegistry.closeAllImmediately(deleteIncompleteTargets = false)
+                            _state.value = TransferSessionState.Cancelled(TransferRole.SENDER, frame.reason)
+                            break
+                        }
+
+                        is ControlFrame.QueueSkip -> {
+                            skippedFileIds.add(frame.fileId)
+                            updateQueueItem(frame.fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                            handleLocalSkipEffects(frame.fileId)
+                            emitProgress(true)
+                        }
+
+                        is ControlFrame.QueueAddAck -> {
+                            pendingQueueAddAck.get()?.complete(frame)
+                        }
+
+                        is ControlFrame.FileAck -> {
+                            if (!frame.success) {
+                                updateQueueItem(frame.fileId) {
+                                    it.copy(
+                                        status = if (frame.errorCode == ERROR_CORRUPT_CHECKSUM) {
+                                            QueueItemStatus.CORRUPT_CHECKSUM
+                                        } else {
+                                            QueueItemStatus.SKIPPED
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> Unit
+                    }
+                }
+            } catch (_: Throwable) {
+                pendingQueueAddAck.get()?.cancel()
+            }
+        }
+
+        emitProgress(true)
+
+        val workerJobs = session.dataChannels.map { channel ->
+            launch {
+                try {
+                    for (task in dispatchChannel) {
+                        val fileId = task.fileId
+                        if (fileId in skippedFileIds) {
+                            updateQueueItem(fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                            completedOrDoneCount.incrementAndGet()
+                            if (remainingTasks.decrementAndGet() == 0) {
+                                synchronized(queueLock) { dispatchChannel.close() }
+                            }
+                            emitProgress(true)
+                            continue
+                        }
+
+                        activeStreamByFileId[fileId] = channel
+                        activeFileName.set(task.item.name)
+                        activeFileCategory.set(task.item.category)
+                        activeFileBytes.set(task.resumeOffset)
+                        activeFileTotal.set(task.item.sizeBytes)
+                        updateQueueItem(fileId) { it.copy(status = QueueItemStatus.ACTIVE) }
+                        emitProgress(true)
+
+                        val remainingPayload = (task.item.sizeBytes - task.resumeOffset).coerceAtLeast(0L)
+                        try {
+                            val headerBuf = WireProtocol.encodeDataHeader(
+                                DataFileHeader(
+                                    fileId = fileId,
+                                    offset = task.resumeOffset,
+                                    payloadLength = remainingPayload,
+                                ),
+                            )
+                            fileTransfer.writeFully(channel, headerBuf, socketRegistry)
+
+                            val sendResult = sourceOpener(task.item).use { handle ->
+                                fileTransfer.sendFile(
+                                    fileId = fileId,
+                                    sourceHandle = handle,
+                                    totalBytes = task.item.sizeBytes,
+                                    startOffset = task.resumeOffset,
+                                    socketChannel = channel,
+                                    chunkBytes = session.chunkBytes,
+                                    socketRegistry = socketRegistry,
+                                    pauseGate = isPaused,
+                                    isFileSkipped = { fileId in skippedFileIds },
+                                    onModeSelected = { mode -> lastActiveMode.set(mode) },
+                                    onBytesSent = { delta ->
+                                        sessionTransferredBytes.addAndGet(delta)
+                                        val nowFileBytes = activeFileBytes.addAndGet(delta)
+                                        updateQueueItem(fileId) { it.copy(bytesTransferred = nowFileBytes) }
+                                        emitProgress(false)
+                                    },
+                                )
+                            }
+
+                            val trailerBuf = WireProtocol.encodeDataTrailer(
+                                DataFileTrailer(crc32 = sendResult.crc32),
+                            )
+                            fileTransfer.writeFully(channel, trailerBuf, socketRegistry)
+
+                            updateQueueItem(fileId) {
+                                it.copy(
+                                    status = QueueItemStatus.COMPLETED,
+                                    bytesTransferred = task.item.sizeBytes,
+                                )
+                            }
+                        } catch (_: FileSkippedException) {
+                            updateQueueItem(fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                        } catch (ex: Throwable) {
+                            if (fileId in skippedFileIds && session.dataChannels.size > 1) {
+                                // Only this stream was closed to abort the active skipped file; keep remaining streams alive.
+                                updateQueueItem(fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                                break
+                            }
+                            throw ex
+                        } finally {
+                            activeStreamByFileId.remove(fileId)
+                            completedOrDoneCount.incrementAndGet()
+                            if (remainingTasks.decrementAndGet() == 0) {
+                                synchronized(queueLock) { dispatchChannel.close() }
+                            }
+                            emitProgress(true)
+                        }
+                    }
+
+                    // Signal clean stream EOF if channel is still open.
+                    if (channel.isOpen && !socketRegistry.isCancelled) {
+                        val eofBuf = WireProtocol.encodeDataHeader(
+                            DataFileHeader(WireProtocol.STREAM_EOF_FILE_ID, 0L, 0L),
+                        )
+                        runCatching { fileTransfer.writeFully(channel, eofBuf, socketRegistry) }
+                    }
+                } finally {
+                    socketRegistry.closeQuietly(channel)
+                }
+            }
+        }
+
+        try {
+            workerJobs.joinAll()
+            val (finalSnapshot, totalCount) = synchronized(queueLock) {
+                queueItems.toList() to queueItems.size
+            }
+            val completedCount = finalSnapshot.count { it.status == QueueItemStatus.COMPLETED }
+            val skippedCount = finalSnapshot.count { it.status == QueueItemStatus.SKIPPED }
+            val corruptCount = finalSnapshot.count { it.status == QueueItemStatus.CORRUPT_CHECKSUM }
+            val totalDoneBytes = preResumedBytes.get() + sessionTransferredBytes.get()
+
+            sendControlFrameSafe(
+                session.controlSocket,
+                ControlFrame.SessionComplete(completedCount = completedCount, totalBytes = totalDoneBytes),
             )
-            remoteCancelWatcher.cancel()
-            val elapsedMs = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(1L)
-            val avgSpeed = (totalSent * 1000L) / elapsedMs
+            controlReaderJob.cancel()
+            pauseMonitorJob.cancel()
+
+            val activeElapsedMs = (System.currentTimeMillis() - startTimeMs - pausedDurationMs.get()).coerceAtLeast(1L)
+            val avgSpeed = (sessionTransferredBytes.get() * 1000L) / activeElapsedMs
             socketRegistry.closeAllImmediately(deleteIncompleteTargets = false)
+
             _state.value = TransferSessionState.Completed(
                 role = TransferRole.SENDER,
-                completedFiles = items.size,
-                totalFiles = items.size,
-                totalBytes = totalSent,
+                completedFiles = completedCount,
+                totalFiles = totalCount,
+                totalBytes = totalDoneBytes,
                 averageSpeedBytesPerSec = avgSpeed,
-                elapsedMillis = elapsedMs,
+                elapsedMillis = activeElapsedMs,
+                skippedFiles = skippedCount,
+                corruptFiles = corruptCount,
             )
         } finally {
-            remoteCancelWatcher.cancel()
+            controlReaderJob.cancel()
+            pauseMonitorJob.cancel()
         }
     }
 
     private suspend fun runReceiverSession(
         session: PairedSession,
         targetFactory: TargetFileFactory,
-    ) {
+    ) = coroutineScope {
         val offerFrame = WireProtocol.readControlFrame(session.controlSocket.getInputStream())
         if (offerFrame is ControlFrame.TransferCancel) {
             cancelTriggered.set(true)
             socketRegistry.closeAllImmediately(deleteIncompleteTargets = true)
             _state.value = TransferSessionState.Cancelled(TransferRole.RECEIVER, offerFrame.reason)
-            return
+            return@coroutineScope
         }
         if (offerFrame !is ControlFrame.ManifestOffer) {
             throw IOException("Expected MANIFEST_OFFER from sender")
         }
 
         val entries = offerFrame.files
-        WireProtocol.writeControlFrame(
-            session.controlSocket.getOutputStream(),
+        val resumeOffsets = LinkedHashMap<Int, Long>(entries.size)
+        var remainingBytesNeeded = 0L
+        for (entry in entries) {
+            val trustedOffset = targetFactory.queryTrustedResumeOffset(
+                fileName = entry.name,
+                category = entry.category,
+                expectedSizeBytes = entry.sizeBytes,
+            )
+            if (trustedOffset > 0L) {
+                resumeOffsets[entry.fileId] = trustedOffset
+            }
+            remainingBytesNeeded += (entry.sizeBytes - trustedOffset).coerceAtLeast(0L)
+        }
+
+        val storageCheck = storageSpaceChecker.checkSpace(remainingBytesNeeded)
+        if (!storageCheck.hasEnoughSpace) {
+            sendControlFrameSafe(
+                session.controlSocket,
+                ControlFrame.ManifestResponse(
+                    accepted = false,
+                    errorCode = ERROR_INSUFFICIENT_STORAGE,
+                    requiredBytes = storageCheck.totalNeededBytes,
+                    availableBytes = storageCheck.availableBytes,
+                ),
+            )
+            socketRegistry.closeAllImmediately(deleteIncompleteTargets = false)
+            _state.value = TransferSessionState.InsufficientStorage(
+                role = TransferRole.RECEIVER,
+                requiredBytes = storageCheck.totalNeededBytes,
+                availableBytes = storageCheck.availableBytes,
+            )
+            return@coroutineScope
+        }
+
+        sendControlFrameOrThrow(
+            session.controlSocket,
             ControlFrame.ManifestResponse(
                 accepted = true,
                 errorCode = "",
-                requiredBytes = entries.sumOf { it.sizeBytes },
-                availableBytes = Long.MAX_VALUE,
+                requiredBytes = storageCheck.totalNeededBytes,
+                availableBytes = storageCheck.availableBytes,
+                resumeOffsets = resumeOffsets,
             ),
         )
 
-        val remoteCancelWatcher = launchRemoteCancelWatcher(session, TransferRole.RECEIVER)
-        val totalBatchBytes = entries.sumOf { it.sizeBytes }
-        val queue = entries.map {
-            TransferQueueItemState(
-                fileId = it.fileId,
-                name = it.name,
-                sizeBytes = it.sizeBytes,
-                category = it.category,
-                status = QueueItemStatus.PENDING,
-            )
-        }.toMutableList()
-        val results = ArrayList<ReceivedFileResult>(entries.size)
+        val queueLock = Any()
+        val manifestMap = ConcurrentHashMap<Int, ManifestFileEntry>()
+        val resumeOffsetMap = ConcurrentHashMap<Int, Long>()
+        val queueItems = ArrayList<TransferQueueItemState>()
+        val totalBatchBytes = AtomicLong(0L)
+        val preResumedBytes = AtomicLong(0L)
+        val sessionReceivedBytes = AtomicLong(0L)
+        val inlineAlert = AtomicReference<String?>(null)
+        val activeFileName = AtomicReference(entries.firstOrNull()?.name ?: "")
+        val activeFileCategory = AtomicReference(
+            entries.firstOrNull()?.category ?: com.landropx.app.core.storage.PayloadCategory.OTHER,
+        )
+        val activeFileBytes = AtomicLong(0L)
+        val activeFileTotal = AtomicLong(entries.firstOrNull()?.sizeBytes ?: 0L)
+        val completedOrDoneCount = AtomicInteger(0)
+        val results = Collections.synchronizedList(ArrayList<ReceivedFileResult>(entries.size))
 
-        val headerBuf = ByteBuffer.allocate(WireProtocol.DATA_HEADER_SIZE_BYTES)
-        val trailerBuf = ByteBuffer.allocate(WireProtocol.DATA_TRAILER_SIZE_BYTES)
-        val startTimeMs = System.currentTimeMillis()
-        var totalReceived = 0L
-        var lastEmitMs = 0L
-
-        try {
-            for (index in entries.indices) {
-                val entry = entries[index]
-                queue[index] = queue[index].copy(status = QueueItemStatus.ACTIVE)
-
-                headerBuf.clear()
-                fileTransfer.readFully(session.dataChannel, headerBuf, socketRegistry)
-                val header = WireProtocol.decodeDataHeader(headerBuf)
-                if (header.fileId != entry.fileId || header.payloadLength != entry.sizeBytes) {
-                    throw IOException("File stream mismatch for ${entry.name}")
-                }
-
-                val target = targetFactory.createTarget(
-                    fileId = entry.fileId,
-                    fileName = entry.name,
-                    mimeType = entry.mimeType,
-                    category = entry.category,
-                )
-                socketRegistry.registerIncompleteTarget(target)
-
-                var fileReceived = 0L
-                val emitProgress: (Boolean) -> Unit = { force ->
-                    val now = System.currentTimeMillis()
-                    if (force || now - lastEmitMs >= PROGRESS_THROTTLE_MS) {
-                        lastEmitMs = now
-                        val elapsedMs = (now - startTimeMs).coerceAtLeast(1L)
-                        val speed = (totalReceived * 1000L) / elapsedMs
-                        val remainingBytes = (totalBatchBytes - totalReceived).coerceAtLeast(0L)
-                        val eta = if (speed > 0L) remainingBytes / speed else null
-                        _state.value = TransferSessionState.Transferring(
-                            role = TransferRole.RECEIVER,
-                            peerName = session.peerDeviceName,
-                            currentIndex = index + 1,
-                            totalFiles = entries.size,
-                            currentFileName = entry.name,
-                            currentFileCategory = entry.category,
-                            currentFileBytesTransferred = fileReceived,
-                            currentFileTotalBytes = entry.sizeBytes,
-                            totalBytesTransferred = totalReceived,
-                            totalBatchBytes = totalBatchBytes,
-                            speedBytesPerSec = speed,
-                            etaSeconds = eta,
-                            queueItems = queue.toList(),
-                        )
-                    }
-                }
-
-                try {
-                    emitProgress(true)
-                    fileTransfer.receiveFile(
-                        socketChannel = session.dataChannel,
-                        targetHandle = target,
-                        payloadLength = header.payloadLength,
-                        chunkBytes = session.chunkBytes,
-                        socketRegistry = socketRegistry,
-                        onBytesReceived = { delta ->
-                            fileReceived += delta
-                            totalReceived += delta
-                            emitProgress(false)
-                        },
-                    )
-                    trailerBuf.clear()
-                    fileTransfer.readFully(session.dataChannel, trailerBuf, socketRegistry)
-                    WireProtocol.decodeDataTrailer(trailerBuf)
-
-                    target.finalizeSuccess()
-                    socketRegistry.unregisterTarget(target)
-                } catch (t: Throwable) {
-                    socketRegistry.unregisterTarget(target)
-                    runCatching { target.abortAndDelete() }
-                    throw t
-                }
-
-                results.add(
-                    ReceivedFileResult(
+        synchronized(queueLock) {
+            for (entry in entries) {
+                val offset = resumeOffsets[entry.fileId] ?: 0L
+                manifestMap[entry.fileId] = entry
+                resumeOffsetMap[entry.fileId] = offset
+                preResumedBytes.addAndGet(offset)
+                totalBatchBytes.addAndGet(entry.sizeBytes)
+                queueItems.add(
+                    TransferQueueItemState(
                         fileId = entry.fileId,
-                        name = target.displayName,
+                        name = entry.name,
                         sizeBytes = entry.sizeBytes,
-                        mimeType = entry.mimeType,
                         category = entry.category,
-                        uriString = target.uriString,
-                        directFilePath = target.directFilePath,
+                        status = QueueItemStatus.PENDING,
+                        bytesTransferred = offset,
                     ),
                 )
-                queue[index] = queue[index].copy(status = QueueItemStatus.COMPLETED)
+            }
+        }
+
+        val pausedDurationMs = AtomicLong(0L)
+        val pauseStartedAtMs = AtomicLong(0L)
+        val startTimeMs = System.currentTimeMillis()
+        val lastEmitMs = AtomicLong(0L)
+
+        fun updateQueueItem(fileId: Int, transform: (TransferQueueItemState) -> TransferQueueItemState) {
+            synchronized(queueLock) {
+                val idx = queueItems.indexOfFirst { it.fileId == fileId }
+                if (idx >= 0) {
+                    queueItems[idx] = transform(queueItems[idx])
+                }
+            }
+        }
+
+        fun emitProgress(force: Boolean) {
+            val now = System.currentTimeMillis()
+            val prev = lastEmitMs.get()
+            if (!force && now - prev < PROGRESS_THROTTLE_MS) return
+            if (!force && !lastEmitMs.compareAndSet(prev, now)) return
+            if (force) lastEmitMs.set(now)
+
+            val pausedExtra = if (isPaused.value && pauseStartedAtMs.get() > 0L) {
+                now - pauseStartedAtMs.get()
+            } else {
+                0L
+            }
+            val activeElapsedMs = (now - startTimeMs - pausedDurationMs.get() - pausedExtra).coerceAtLeast(1L)
+            val recNow = sessionReceivedBytes.get()
+            val totalDone = preResumedBytes.get() + recNow
+            val batchTotal = totalBatchBytes.get()
+            val speed = (recNow * 1000L) / activeElapsedMs
+            val remainingBytes = (batchTotal - totalDone).coerceAtLeast(0L)
+            val eta = if (speed > 0L && !isPaused.value) remainingBytes / speed else null
+
+            val (snapshot, totalCount) = synchronized(queueLock) {
+                queueItems.toList() to queueItems.size
+            }
+            val currentIdx = (completedOrDoneCount.get() + 1).coerceAtMost(totalCount.coerceAtLeast(1))
+
+            _state.value = TransferSessionState.Transferring(
+                role = TransferRole.RECEIVER,
+                peerName = session.peerDeviceName,
+                currentIndex = currentIdx,
+                totalFiles = totalCount,
+                currentFileName = activeFileName.get(),
+                currentFileCategory = activeFileCategory.get(),
+                currentFileBytesTransferred = activeFileBytes.get(),
+                currentFileTotalBytes = activeFileTotal.get(),
+                totalBytesTransferred = totalDone,
+                totalBatchBytes = batchTotal,
+                speedBytesPerSec = if (isPaused.value) 0L else speed,
+                etaSeconds = eta,
+                queueItems = snapshot,
+                isPaused = isPaused.value,
+                activeStreams = session.dataChannels.size,
+                inlineAlertMessage = inlineAlert.get(),
+            )
+        }
+
+        val pauseMonitorJob = launch {
+            isPaused.collect { paused ->
+                val now = System.currentTimeMillis()
+                if (paused) {
+                    pauseStartedAtMs.compareAndSet(0L, now)
+                } else {
+                    val started = pauseStartedAtMs.getAndSet(0L)
+                    if (started > 0L) {
+                        pausedDurationMs.addAndGet((now - started).coerceAtLeast(0L))
+                    }
+                }
                 emitProgress(true)
             }
+        }
 
-            remoteCancelWatcher.cancel()
-            val elapsedMs = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(1L)
-            val avgSpeed = (totalReceived * 1000L) / elapsedMs
+        val controlReaderJob = launch {
+            try {
+                while (!socketRegistry.isCancelled) {
+                    when (val frame = WireProtocol.readControlFrame(session.controlSocket.getInputStream())) {
+                        is ControlFrame.TransferPause -> isPaused.value = true
+                        is ControlFrame.TransferResume -> isPaused.value = false
+                        is ControlFrame.TransferCancel -> {
+                            cancelTriggered.set(true)
+                            isPaused.value = false
+                            socketRegistry.closeAllImmediately(deleteIncompleteTargets = true)
+                            _state.value = TransferSessionState.Cancelled(TransferRole.RECEIVER, frame.reason)
+                            break
+                        }
+
+                        is ControlFrame.QueueSkip -> {
+                            skippedFileIds.add(frame.fileId)
+                            updateQueueItem(frame.fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                            manifestMap[frame.fileId]?.let { entry ->
+                                targetFactory.deletePartialForKey(entry.name, entry.category, entry.sizeBytes)
+                            }
+                            handleLocalSkipEffects(frame.fileId)
+                            emitProgress(true)
+                        }
+
+                        is ControlFrame.QueueAdd -> {
+                            val newOffsets = LinkedHashMap<Int, Long>()
+                            var newBytesNeeded = 0L
+                            for (added in frame.files) {
+                                val off = targetFactory.queryTrustedResumeOffset(
+                                    added.name,
+                                    added.category,
+                                    added.sizeBytes,
+                                )
+                                if (off > 0L) newOffsets[added.fileId] = off
+                                newBytesNeeded += (added.sizeBytes - off).coerceAtLeast(0L)
+                            }
+                            val currentRemaining = (totalBatchBytes.get() - (preResumedBytes.get() + sessionReceivedBytes.get()))
+                                .coerceAtLeast(0L)
+                            val check = storageSpaceChecker.checkSpace(currentRemaining + newBytesNeeded)
+                            if (!check.hasEnoughSpace) {
+                                sendControlFrameSafe(
+                                    session.controlSocket,
+                                    ControlFrame.QueueAddAck(
+                                        accepted = false,
+                                        errorCode = ERROR_INSUFFICIENT_STORAGE,
+                                        requiredBytes = check.totalNeededBytes,
+                                        availableBytes = check.availableBytes,
+                                    ),
+                                )
+                                inlineAlert.set("Not enough storage for newly added files.")
+                                emitProgress(true)
+                            } else {
+                                synchronized(queueLock) {
+                                    for (added in frame.files) {
+                                        val off = newOffsets[added.fileId] ?: 0L
+                                        manifestMap[added.fileId] = added
+                                        resumeOffsetMap[added.fileId] = off
+                                        preResumedBytes.addAndGet(off)
+                                        totalBatchBytes.addAndGet(added.sizeBytes)
+                                        queueItems.add(
+                                            TransferQueueItemState(
+                                                fileId = added.fileId,
+                                                name = added.name,
+                                                sizeBytes = added.sizeBytes,
+                                                category = added.category,
+                                                status = QueueItemStatus.PENDING,
+                                                bytesTransferred = off,
+                                            ),
+                                        )
+                                    }
+                                }
+                                sendControlFrameSafe(
+                                    session.controlSocket,
+                                    ControlFrame.QueueAddAck(
+                                        accepted = true,
+                                        requiredBytes = check.totalNeededBytes,
+                                        availableBytes = check.availableBytes,
+                                        resumeOffsets = newOffsets,
+                                    ),
+                                )
+                                emitProgress(true)
+                            }
+                        }
+
+                        is ControlFrame.SessionComplete -> break
+                        else -> Unit
+                    }
+                }
+            } catch (_: Throwable) {
+                // Normal teardown or disconnect.
+            }
+        }
+
+        emitProgress(true)
+
+        val workerJobs = session.dataChannels.map { channel ->
+            launch {
+                val headerBuf = ByteBuffer.allocate(WireProtocol.DATA_HEADER_SIZE_BYTES)
+                val trailerBuf = ByteBuffer.allocate(WireProtocol.DATA_TRAILER_SIZE_BYTES)
+                try {
+                    while (!socketRegistry.isCancelled) {
+                        headerBuf.clear()
+                        try {
+                            fileTransfer.readFully(channel, headerBuf, socketRegistry)
+                        } catch (ex: Throwable) {
+                            // If this single stream was intentionally closed for an active skip, exit only this stream.
+                            if (session.dataChannels.size > 1 && skippedFileIds.isNotEmpty() && !channel.isOpen) {
+                                break
+                            }
+                            throw ex
+                        }
+                        val header = WireProtocol.decodeDataHeader(headerBuf)
+                        if (header.fileId == WireProtocol.STREAM_EOF_FILE_ID) {
+                            break
+                        }
+
+                        val entry = manifestMap[header.fileId]
+                            ?: throw IOException("Unknown fileId ${header.fileId} in data stream")
+                        val trustedResume = resumeOffsetMap[entry.fileId] ?: 0L
+
+                        if (entry.fileId in skippedFileIds) {
+                            updateQueueItem(entry.fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                            targetFactory.deletePartialForKey(entry.name, entry.category, entry.sizeBytes)
+                            completedOrDoneCount.incrementAndGet()
+                            emitProgress(true)
+                            if (session.dataChannels.size > 1) {
+                                break
+                            }
+                        }
+
+                        activeStreamByFileId[entry.fileId] = channel
+                        activeFileName.set(entry.name)
+                        activeFileCategory.set(entry.category)
+                        activeFileBytes.set(trustedResume)
+                        activeFileTotal.set(entry.sizeBytes)
+                        updateQueueItem(entry.fileId) { it.copy(status = QueueItemStatus.ACTIVE) }
+                        emitProgress(true)
+
+                        val target = targetFactory.createOrResumeTarget(
+                            fileId = entry.fileId,
+                            fileName = entry.name,
+                            mimeType = entry.mimeType,
+                            category = entry.category,
+                            expectedSizeBytes = entry.sizeBytes,
+                            resumeOffset = trustedResume,
+                        )
+                        socketRegistry.registerIncompleteTarget(target)
+                        activeTargetByFileId[entry.fileId] = target
+
+                        try {
+                            val computedCrc = fileTransfer.receiveFile(
+                                fileId = entry.fileId,
+                                socketChannel = channel,
+                                targetHandle = target,
+                                payloadLength = header.payloadLength,
+                                chunkBytes = session.chunkBytes,
+                                socketRegistry = socketRegistry,
+                                pauseGate = isPaused,
+                                isFileSkipped = { entry.fileId in skippedFileIds },
+                                onBytesReceived = { delta ->
+                                    sessionReceivedBytes.addAndGet(delta)
+                                    val nowFileBytes = activeFileBytes.addAndGet(delta)
+                                    updateQueueItem(entry.fileId) { it.copy(bytesTransferred = nowFileBytes) }
+                                    emitProgress(false)
+                                },
+                            )
+
+                            trailerBuf.clear()
+                            fileTransfer.readFully(channel, trailerBuf, socketRegistry)
+                            val trailer = WireProtocol.decodeDataTrailer(trailerBuf)
+
+                            if (trailer.crc32 != computedCrc) {
+                                socketRegistry.unregisterTarget(target)
+                                target.abortAndDelete()
+                                updateQueueItem(entry.fileId) { it.copy(status = QueueItemStatus.CORRUPT_CHECKSUM) }
+                                sendControlFrameSafe(
+                                    session.controlSocket,
+                                    ControlFrame.FileAck(
+                                        fileId = entry.fileId,
+                                        success = false,
+                                        errorCode = ERROR_CORRUPT_CHECKSUM,
+                                    ),
+                                )
+                                inlineAlert.set("Checksum mismatch for ${entry.name}; removed corrupt file.")
+                                emitProgress(true)
+                                continue
+                            }
+
+                            target.finalizeSuccess()
+                            socketRegistry.unregisterTarget(target)
+                            results.add(
+                                ReceivedFileResult(
+                                    fileId = entry.fileId,
+                                    name = target.displayName,
+                                    sizeBytes = entry.sizeBytes,
+                                    mimeType = entry.mimeType,
+                                    category = entry.category,
+                                    uriString = target.uriString,
+                                    directFilePath = target.directFilePath,
+                                ),
+                            )
+                            updateQueueItem(entry.fileId) {
+                                it.copy(
+                                    status = QueueItemStatus.COMPLETED,
+                                    bytesTransferred = entry.sizeBytes,
+                                )
+                            }
+                            sendControlFrameSafe(
+                                session.controlSocket,
+                                ControlFrame.FileAck(fileId = entry.fileId, success = true),
+                            )
+                        } catch (_: FileSkippedException) {
+                            socketRegistry.unregisterTarget(target)
+                            runCatching { target.abortAndDelete() }
+                            updateQueueItem(entry.fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                            if (session.dataChannels.size > 1) {
+                                break
+                            }
+                        } catch (ex: Throwable) {
+                            socketRegistry.unregisterTarget(target)
+                            if (entry.fileId in skippedFileIds && session.dataChannels.size > 1) {
+                                runCatching { target.abortAndDelete() }
+                                updateQueueItem(entry.fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
+                                break
+                            } else if (cancelTriggered.get()) {
+                                runCatching { target.abortAndDelete() }
+                            } else {
+                                // Unexpected Wi-Fi drop or pause: preserve partial .part / MediaStore bytes!
+                                runCatching { target.closePreservingPartial() }
+                            }
+                            throw ex
+                        } finally {
+                            activeStreamByFileId.remove(entry.fileId)
+                            activeTargetByFileId.remove(entry.fileId)
+                            completedOrDoneCount.incrementAndGet()
+                            emitProgress(true)
+                        }
+                    }
+                } finally {
+                    socketRegistry.closeQuietly(channel)
+                }
+            }
+        }
+
+        try {
+            workerJobs.joinAll()
+            controlReaderJob.cancel()
+            pauseMonitorJob.cancel()
+
+            val (finalSnapshot, totalCount) = synchronized(queueLock) {
+                queueItems.toList() to queueItems.size
+            }
+            val skippedCount = finalSnapshot.count { it.status == QueueItemStatus.SKIPPED }
+            val corruptCount = finalSnapshot.count { it.status == QueueItemStatus.CORRUPT_CHECKSUM }
+            val totalDoneBytes = preResumedBytes.get() + sessionReceivedBytes.get()
+
+            val activeElapsedMs = (System.currentTimeMillis() - startTimeMs - pausedDurationMs.get()).coerceAtLeast(1L)
+            val avgSpeed = (sessionReceivedBytes.get() * 1000L) / activeElapsedMs
             socketRegistry.closeAllImmediately(deleteIncompleteTargets = false)
+
             _state.value = TransferSessionState.Completed(
                 role = TransferRole.RECEIVER,
                 completedFiles = results.size,
-                totalFiles = entries.size,
-                totalBytes = totalReceived,
+                totalFiles = totalCount,
+                totalBytes = totalDoneBytes,
                 averageSpeedBytesPerSec = avgSpeed,
-                elapsedMillis = elapsedMs,
-                receivedItems = results,
+                elapsedMillis = activeElapsedMs,
+                receivedItems = results.toList(),
+                skippedFiles = skippedCount,
+                corruptFiles = corruptCount,
             )
         } finally {
-            remoteCancelWatcher.cancel()
+            controlReaderJob.cancel()
+            pauseMonitorJob.cancel()
         }
     }
 
-    private fun launchRemoteCancelWatcher(
-        session: PairedSession,
-        role: TransferRole,
-    ): Job = scope.launch {
-        try {
-            while (!socketRegistry.isCancelled) {
-                val frame = WireProtocol.readControlFrame(session.controlSocket.getInputStream())
-                if (frame is ControlFrame.TransferCancel) {
-                    cancelTriggered.set(true)
-                    socketRegistry.closeAllImmediately(deleteIncompleteTargets = role == TransferRole.RECEIVER)
-                    _state.value = TransferSessionState.Cancelled(role = role, reason = frame.reason)
-                    break
-                } else if (frame is ControlFrame.SessionComplete) {
-                    break
+    private fun handleLocalSkipEffects(fileId: Int) {
+        activeTargetByFileId.remove(fileId)?.let { target ->
+            socketRegistry.unregisterTarget(target)
+            runCatching { target.abortAndDelete() }
+        }
+        // If multi-stream is active and fileId is mid-stream, close ONLY that stream channel.
+        if (activeStreamByFileId.size > 1 || (activeStreamByFileId.containsKey(fileId) && _state.value.let {
+                it is TransferSessionState.Transferring && it.activeStreams > 1
+            })
+        ) {
+            activeStreamByFileId.remove(fileId)?.let { ch ->
+                socketRegistry.closeQuietly(ch)
+            }
+        }
+    }
+
+    private suspend fun sendControlFrameOrThrow(socket: Socket, frame: ControlFrame) {
+        controlWriteMutex.withLock {
+            WireProtocol.writeControlFrame(socket.getOutputStream(), frame)
+        }
+    }
+
+    private suspend fun sendControlFrameSafe(socket: Socket, frame: ControlFrame) {
+        runCatching {
+            controlWriteMutex.withLock {
+                if (!socket.isClosed) {
+                    WireProtocol.writeControlFrame(socket.getOutputStream(), frame)
                 }
             }
-        } catch (_: Throwable) {
-            // Normal socket close at session completion or local cancel.
         }
     }
 
+    private interface SenderSessionRuntime {
+        suspend fun enqueueFiles(newItems: List<OutgoingPayloadItem>): Boolean
+    }
+
+    private data class QueuedSendTask(
+        val fileId: Int,
+        val item: OutgoingPayloadItem,
+        val resumeOffset: Long,
+    )
+
     companion object {
+        const val ERROR_INSUFFICIENT_STORAGE = "INSUFFICIENT_STORAGE"
+        const val ERROR_CORRUPT_CHECKSUM = "CORRUPT_CHECKSUM"
         private const val PROGRESS_THROTTLE_MS = 100L
     }
 }

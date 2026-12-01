@@ -65,10 +65,23 @@
     <string name="transfer_queue_active">Active</string>
     <string name="transfer_queue_done">Done</string>
     <string name="transfer_queue_skipped">Skipped</string>
+    <string name="transfer_queue_corrupt">Checksum Error</string>
+    <string name="transfer_action_pause">Pause</string>
+    <string name="transfer_action_resume">Resume</string>
+    <string name="transfer_action_add_files">Add Files</string>
+    <string name="transfer_action_skip">Skip</string>
+    <string name="transfer_paused_badge">Paused</string>
+    <string name="transfer_streams_badge">%1$d streams</string>
+    <string name="storage_insufficient_title">Not Enough Free Storage</string>
+    <string name="storage_insufficient_body">Receiver does not have enough storage space for this transfer.</string>
+    <string name="storage_required_label">Required (incl. safety buffer)</string>
+    <string name="storage_available_label">Available on receiver</string>
 
     <string name="outcome_complete_title">Transfer Complete</string>
     <string name="outcome_cancelled_title">Transfer Cancelled</string>
     <string name="outcome_failed_title">Transfer Interrupted</string>
     <string name="outcome_summary_files">%1$d of %2$d files</string>
     <string name="outcome_summary_size">Total %1$s · Avg %2$s · %3$s</string>
+    <string name="outcome_skipped_note">%1$d skipped</string>
+    <string name="outcome_corrupt_note">%1$d rejected (CRC32 mismatch)</string>
 </resources>

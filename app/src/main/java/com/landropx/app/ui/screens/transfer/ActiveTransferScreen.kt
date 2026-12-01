@@ -1,5 +1,8 @@
 package com.landropx.app.ui.screens.transfer
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,8 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,8 +56,19 @@ import java.util.Locale
 @Composable
 fun ActiveTransferScreen(
     state: TransferSessionState.Transferring,
+    onPauseResumeClick: () -> Unit,
+    onAddFilesPicked: (List<Uri>) -> Unit,
+    onSkipFileClick: (Int) -> Unit,
     onCancelClick: () -> Unit,
 ) {
+    val addFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onAddFilesPicked(uris)
+        }
+    }
+
     val fileProgress = if (state.currentFileTotalBytes > 0L) {
         (state.currentFileBytesTransferred.toFloat() / state.currentFileTotalBytes.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -90,28 +106,50 @@ fun ActiveTransferScreen(
                         text = headerText,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 12.dp),
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = LanDropColors.AccentPrimarySubtle,
-                        border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.35f)),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(
-                                R.string.transfer_batch_count,
-                                state.currentIndex,
-                                state.totalFiles,
-                            ),
-                            style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
-                            color = LanDropColors.AccentPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                        if (state.isPaused) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = LanDropColors.AccentWarningSubtle,
+                                border = BorderStroke(1.dp, LanDropColors.AccentWarning.copy(alpha = 0.45f)),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.transfer_paused_badge),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = LanDropColors.AccentWarning,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = LanDropColors.AccentPrimarySubtle,
+                            border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.35f)),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.transfer_batch_count,
+                                    state.currentIndex,
+                                    state.totalFiles,
+                                ),
+                                style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
+                                color = LanDropColors.AccentPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 }
 
@@ -162,7 +200,7 @@ fun ActiveTransferScreen(
                                 .fillMaxWidth()
                                 .height(8.dp)
                                 .clip(RoundedCornerShape(999.dp)),
-                            color = LanDropColors.AccentPrimary,
+                            color = if (state.isPaused) LanDropColors.AccentWarning else LanDropColors.AccentPrimary,
                             trackColor = LanDropColors.CanvasBg,
                             strokeCap = StrokeCap.Round,
                         )
@@ -184,9 +222,13 @@ fun ActiveTransferScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = TransferFormatters.formatSpeed(state.speedBytesPerSec),
+                                text = if (state.isPaused) {
+                                    stringResource(R.string.transfer_paused_badge)
+                                } else {
+                                    TransferFormatters.formatSpeed(state.speedBytesPerSec)
+                                },
                                 style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
-                                color = LanDropColors.AccentSuccess,
+                                color = if (state.isPaused) LanDropColors.AccentWarning else LanDropColors.AccentSuccess,
                                 maxLines = 1,
                                 softWrap = false,
                             )
@@ -201,7 +243,23 @@ fun ActiveTransferScreen(
                     }
                 }
 
-                // 3. Queue Preview Card
+                if (state.inlineAlertMessage != null) {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = LanDropColors.AccentWarning.copy(alpha = 0.45f),
+                        containerColor = LanDropColors.AccentWarningSubtle,
+                        cornerRadius = 14.dp,
+                    ) {
+                        Text(
+                            text = state.inlineAlertMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LanDropColors.TextPrimary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+
+                // 3. Live Queue Card (with Add Files + Skip controls)
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -217,66 +275,157 @@ fun ActiveTransferScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(R.string.transfer_queue_title),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                            state.activeTransferMode?.let { mode ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = stringResource(
-                                        if (mode == TransferPathMode.ZERO_COPY_CHANNEL) {
-                                            R.string.transfer_mode_zero_copy
-                                        } else {
-                                            R.string.transfer_mode_buffered
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = LanDropColors.AccentPrimary,
+                                    text = stringResource(R.string.transfer_queue_title),
+                                    style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false,
                                 )
+                                if (state.activeStreams > 1) {
+                                    Text(
+                                        text = stringResource(R.string.transfer_streams_badge, state.activeStreams),
+                                        style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                                        color = LanDropColors.TextSecondary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                state.activeTransferMode?.let { mode ->
+                                    Text(
+                                        text = stringResource(
+                                            if (mode == TransferPathMode.ZERO_COPY_CHANNEL) {
+                                                R.string.transfer_mode_zero_copy
+                                            } else {
+                                                R.string.transfer_mode_buffered
+                                            },
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LanDropColors.AccentPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+
+                            if (state.role == TransferRole.SENDER) {
+                                OutlinedButton(
+                                    onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.45f)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lucide_plus),
+                                        contentDescription = null,
+                                        tint = LanDropColors.AccentPrimary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Spacer(modifier = Modifier.size(5.dp))
+                                    Text(
+                                        text = stringResource(R.string.transfer_action_add_files),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LanDropColors.AccentPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
+
                         Spacer(modifier = Modifier.height(10.dp))
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = 4.dp),
                         ) {
                             items(state.queueItems, key = { it.fileId }) { item ->
-                                QueueRowItem(item = item)
+                                QueueRowItem(
+                                    item = item,
+                                    onSkip = { onSkipFileClick(item.fileId) },
+                                )
                             }
                         }
                     }
                 }
 
-                // 4. Primary Bottom Action Row (Working Cancel)
-                Button(
-                    onClick = onCancelClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = LanDropColors.AccentDangerSubtle,
-                        contentColor = LanDropColors.AccentDanger,
-                    ),
-                    border = BorderStroke(1.dp, LanDropColors.AccentDanger.copy(alpha = 0.5f)),
+                // 4. Primary Bottom Sticky Action Row: Pause/Resume + Cancel
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lucide_x),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LanDropColors.AccentDanger,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                    Button(
+                        onClick = onPauseResumeClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (state.isPaused) {
+                                LanDropColors.AccentPrimary
+                            } else {
+                                LanDropColors.GlassElevated
+                            },
+                            contentColor = if (state.isPaused) {
+                                LanDropColors.CanvasBg
+                            } else {
+                                LanDropColors.TextPrimary
+                            },
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.isPaused) LanDropColors.AccentPrimary else LanDropColors.GlassElevatedBorder,
+                        ),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (state.isPaused) R.drawable.ic_lucide_play else R.drawable.ic_lucide_pause,
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (state.isPaused) R.string.transfer_action_resume else R.string.transfer_action_pause,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+
+                    Button(
+                        onClick = onCancelClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = LanDropColors.AccentDangerSubtle,
+                            contentColor = LanDropColors.AccentDanger,
+                        ),
+                        border = BorderStroke(1.dp, LanDropColors.AccentDanger.copy(alpha = 0.5f)),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lucide_x),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = LanDropColors.AccentDanger,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }
@@ -284,20 +433,24 @@ fun ActiveTransferScreen(
 }
 
 @Composable
-private fun QueueRowItem(item: TransferQueueItemState) {
+private fun QueueRowItem(
+    item: TransferQueueItemState,
+    onSkip: () -> Unit,
+) {
     val (statusLabel, statusColor) = when (item.status) {
         QueueItemStatus.PENDING -> stringResource(R.string.transfer_queue_pending) to LanDropColors.TextMuted
         QueueItemStatus.ACTIVE -> stringResource(R.string.transfer_queue_active) to LanDropColors.AccentPrimary
         QueueItemStatus.COMPLETED -> stringResource(R.string.transfer_queue_done) to LanDropColors.AccentSuccess
         QueueItemStatus.SKIPPED -> stringResource(R.string.transfer_queue_skipped) to LanDropColors.AccentWarning
+        QueueItemStatus.CORRUPT_CHECKSUM -> stringResource(R.string.transfer_queue_corrupt) to LanDropColors.AccentDanger
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
             painter = painterResource(categoryIconRes(item.category)),
@@ -328,5 +481,18 @@ private fun QueueRowItem(item: TransferQueueItemState) {
             maxLines = 1,
             softWrap = false,
         )
+        if (item.status == QueueItemStatus.PENDING || item.status == QueueItemStatus.ACTIVE) {
+            IconButton(
+                onClick = onSkip,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lucide_skip_forward),
+                    contentDescription = stringResource(R.string.transfer_action_skip),
+                    tint = LanDropColors.TextSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }

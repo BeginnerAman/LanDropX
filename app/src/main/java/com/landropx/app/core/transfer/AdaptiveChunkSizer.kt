@@ -22,4 +22,33 @@ object AdaptiveChunkSizer {
         }
         return CHUNK_128_KB
     }
+
+    fun selectMaxSupportedStreams(
+        isLowRamDevice: Boolean,
+        totalRamBytes: Long,
+        frequencyMhz: Int?,
+    ): Int {
+        if (isLowRamDevice || totalRamBytes < THREE_GB_BYTES) {
+            return 2
+        }
+        if (frequencyMhz != null && frequencyMhz in 1 until 3000) {
+            return 2
+        }
+        return 4
+    }
+
+    fun selectStreamCount(
+        totalFiles: Int,
+        isLowRamDevice: Boolean,
+        totalRamBytes: Long,
+        frequencyMhz: Int?,
+    ): Int {
+        if (totalFiles <= 1) return 1
+        val cap = selectMaxSupportedStreams(isLowRamDevice, totalRamBytes, frequencyMhz)
+        return when {
+            cap <= 2 -> 2
+            totalFiles <= 6 -> 3
+            else -> 4
+        }.coerceIn(2, cap)
+    }
 }

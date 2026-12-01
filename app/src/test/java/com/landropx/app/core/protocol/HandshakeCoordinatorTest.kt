@@ -49,8 +49,8 @@ class HandshakeCoordinatorTest {
             assertEquals(ConnectionTopology.HOST_LISTENER, hostSession.topology)
             assertEquals(TransferRole.SENDER, clientSession.localTransferRole)
             assertEquals(ConnectionTopology.CLIENT_CONNECTOR, clientSession.topology)
-            assertTrue(hostSession.dataChannel.isConnected)
-            assertTrue(clientSession.dataChannel.isConnected)
+            assertTrue(hostSession.primaryDataChannel.isConnected)
+            assertTrue(clientSession.primaryDataChannel.isConnected)
         } finally {
             hostRegistry.closeAllImmediately(false)
             clientRegistry.closeAllImmediately(false)

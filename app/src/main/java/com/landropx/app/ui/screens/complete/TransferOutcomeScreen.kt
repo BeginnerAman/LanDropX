@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -61,7 +63,7 @@ fun TransferOutcomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val (iconRes, accent, title, detailLine) = when (state) {
+                    val visuals = when (state) {
                         is TransferSessionState.Completed -> OutcomeVisuals(
                             iconRes = R.drawable.ic_lucide_check_circle,
                             accent = LanDropColors.AccentSuccess,
@@ -72,6 +74,13 @@ fun TransferOutcomeScreen(
                                 TransferFormatters.formatSpeed(state.averageSpeedBytesPerSec),
                                 TransferFormatters.formatDuration(state.elapsedMillis),
                             ),
+                        )
+
+                        is TransferSessionState.InsufficientStorage -> OutcomeVisuals(
+                            iconRes = R.drawable.ic_lucide_alert_triangle,
+                            accent = LanDropColors.AccentWarning,
+                            title = stringResource(R.string.storage_insufficient_title),
+                            detail = stringResource(R.string.storage_insufficient_body),
                         )
 
                         is TransferSessionState.Cancelled -> OutcomeVisuals(
@@ -99,19 +108,19 @@ fun TransferOutcomeScreen(
                     Box(
                         modifier = Modifier
                             .size(64.dp)
-                            .background(accent.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
+                            .background(visuals.accent.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = painterResource(iconRes),
+                            painter = painterResource(visuals.iconRes),
                             contentDescription = null,
-                            tint = accent,
+                            tint = visuals.accent,
                             modifier = Modifier.size(32.dp),
                         )
                     }
 
                     Text(
-                        text = title,
+                        text = visuals.title,
                         style = MaterialTheme.typography.titleLarge,
                         textAlign = TextAlign.Center,
                     )
@@ -127,15 +136,50 @@ fun TransferOutcomeScreen(
                             color = LanDropColors.TextPrimary,
                             textAlign = TextAlign.Center,
                         )
+                        if (state.skippedFiles > 0) {
+                            Text(
+                                text = stringResource(R.string.outcome_skipped_note, state.skippedFiles),
+                                style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                                color = LanDropColors.AccentWarning,
+                            )
+                        }
+                        if (state.corruptFiles > 0) {
+                            Text(
+                                text = stringResource(R.string.outcome_corrupt_note, state.corruptFiles),
+                                style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                                color = LanDropColors.AccentDanger,
+                            )
+                        }
                     }
 
-                    if (detailLine.isNotBlank()) {
+                    if (visuals.detail.isNotBlank()) {
                         Text(
-                            text = detailLine,
+                            text = visuals.detail,
                             style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
                             color = LanDropColors.TextSecondary,
                             textAlign = TextAlign.Center,
                         )
+                    }
+
+                    if (state is TransferSessionState.InsufficientStorage) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(LanDropColors.CanvasBg.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            StorageStatRow(
+                                label = stringResource(R.string.storage_required_label),
+                                value = TransferFormatters.formatBytes(state.requiredBytes),
+                                valueColor = LanDropColors.AccentWarning,
+                            )
+                            StorageStatRow(
+                                label = stringResource(R.string.storage_available_label),
+                                value = TransferFormatters.formatBytes(state.availableBytes),
+                                valueColor = LanDropColors.AccentDanger,
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -163,9 +207,38 @@ fun TransferOutcomeScreen(
     }
 }
 
+@Composable
+private fun StorageStatRow(
+    label: String,
+    value: String,
+    valueColor: Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = LanDropColors.TextSecondary,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
+            color = valueColor,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 private data class OutcomeVisuals(
     val iconRes: Int,
-    val accent: androidx.compose.ui.graphics.Color,
+    val accent: Color,
     val title: String,
     val detail: String,
 )

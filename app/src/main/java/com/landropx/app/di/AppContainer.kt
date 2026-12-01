@@ -7,12 +7,16 @@ import com.landropx.app.core.common.DispatcherProvider
 import com.landropx.app.core.network.LocalNetworkMonitor
 import com.landropx.app.core.network.LocalNetworkResolver
 import com.landropx.app.core.protocol.HandshakeCoordinator
+import com.landropx.app.core.storage.AndroidStorageSpaceProvider
 import com.landropx.app.core.storage.AndroidTargetFileFactory
 import com.landropx.app.core.storage.FileUriResolver
 import com.landropx.app.core.storage.InstalledAppsRepository
+import com.landropx.app.core.storage.ResumeJournal
+import com.landropx.app.core.storage.StorageSpaceChecker
 import com.landropx.app.core.storage.TargetFileFactory
 import com.landropx.app.core.transfer.SocketRegistry
 import com.landropx.app.core.transfer.TransferEngine
+import java.io.File
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -33,13 +37,24 @@ class AppContainer(context: Context) {
         context = appContext,
         dispatchers = dispatchers,
     )
-    val targetFileFactory: TargetFileFactory = AndroidTargetFileFactory(appContext)
+
+    val resumeJournal: ResumeJournal = ResumeJournal(
+        File(appContext.filesDir, "resume_journal/journal.bin"),
+    )
+    val targetFileFactory: TargetFileFactory = AndroidTargetFileFactory(
+        context = appContext,
+        resumeJournal = resumeJournal,
+    )
+    val storageSpaceChecker: StorageSpaceChecker = StorageSpaceChecker(
+        AndroidStorageSpaceProvider(appContext),
+    )
 
     val socketRegistry: SocketRegistry = SocketRegistry()
     val handshakeCoordinator: HandshakeCoordinator = HandshakeCoordinator(socketRegistry)
     val transferEngine: TransferEngine = TransferEngine(
         dispatchers = dispatchers,
         socketRegistry = socketRegistry,
+        storageSpaceChecker = storageSpaceChecker,
     )
 
     private val memoryInfo = ActivityManager.MemoryInfo().also { info ->

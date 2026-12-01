@@ -10,20 +10,20 @@ import java.io.ByteArrayOutputStream
 class WireProtocolTest {
 
     @Test
-    fun `control frames serialize and deserialize accurately`() {
+    fun `control frames including Phase 3 queue and pause frames serialize and deserialize accurately`() {
         val frames = listOf(
             ControlFrame.Hello(
                 protocolVersion = WireProtocol.PROTOCOL_VERSION,
                 pin = "123456",
                 connectorTransferRole = TransferRole.SENDER,
-                maxStreams = 2,
+                maxStreams = 4,
                 deviceName = "Pixel Tablet",
             ),
             ControlFrame.HelloAck(
                 accepted = true,
                 sessionId = "sess-1",
                 dataPort = 54321,
-                negotiatedStreams = 2,
+                negotiatedStreams = 3,
                 chunkBytes = 131072,
                 peerDeviceName = "Phone",
             ),
@@ -41,6 +41,22 @@ class WireProtocolTest {
                 availableBytes = 900_000_000L,
                 resumeOffsets = mapOf(1 to 4096L),
             ),
+            ControlFrame.FileAck(fileId = 1, success = true, errorCode = ""),
+            ControlFrame.QueueAdd(
+                listOf(
+                    ManifestFileEntry(3, "archive.zip", "application/zip", 888_000L, PayloadCategory.ARCHIVE),
+                ),
+            ),
+            ControlFrame.QueueAddAck(
+                accepted = true,
+                errorCode = "",
+                requiredBytes = 888_000L,
+                availableBytes = 500_000_000L,
+                resumeOffsets = mapOf(3 to 1024L),
+            ),
+            ControlFrame.QueueSkip(fileId = 2),
+            ControlFrame.TransferPause,
+            ControlFrame.TransferResume,
             ControlFrame.TransferCancel("Cancelled by user"),
             ControlFrame.SessionComplete(2, 12_795_678L),
         )

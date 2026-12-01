@@ -13,6 +13,7 @@ enum class QueueItemStatus {
     ACTIVE,
     COMPLETED,
     SKIPPED,
+    CORRUPT_CHECKSUM,
 }
 
 data class TransferQueueItemState(
@@ -21,6 +22,7 @@ data class TransferQueueItemState(
     val sizeBytes: Long,
     val category: PayloadCategory,
     val status: QueueItemStatus,
+    val bytesTransferred: Long = 0L,
 )
 
 data class ReceivedFileResult(
@@ -51,6 +53,15 @@ sealed interface TransferSessionState {
         val etaSeconds: Long?,
         val queueItems: List<TransferQueueItemState>,
         val activeTransferMode: TransferPathMode? = null,
+        val isPaused: Boolean = false,
+        val activeStreams: Int = 1,
+        val inlineAlertMessage: String? = null,
+    ) : TransferSessionState
+
+    data class InsufficientStorage(
+        val role: TransferRole,
+        val requiredBytes: Long,
+        val availableBytes: Long,
     ) : TransferSessionState
 
     data class Completed(
@@ -61,6 +72,8 @@ sealed interface TransferSessionState {
         val averageSpeedBytesPerSec: Long,
         val elapsedMillis: Long,
         val receivedItems: List<ReceivedFileResult> = emptyList(),
+        val skippedFiles: Int = 0,
+        val corruptFiles: Int = 0,
     ) : TransferSessionState
 
     data class Cancelled(

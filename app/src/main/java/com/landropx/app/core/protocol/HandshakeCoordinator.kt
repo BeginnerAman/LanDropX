@@ -21,20 +21,23 @@ enum class ConnectionTopology {
 data class PairedSession(
     val sessionId: String,
     val controlSocket: Socket,
-    val dataChannel: SocketChannel,
+    val dataChannels: List<SocketChannel>,
     val localTransferRole: TransferRole,
     val topology: ConnectionTopology,
     val peerDeviceName: String,
     val negotiatedStreams: Int,
     val chunkBytes: Int,
-)
+) {
+    val primaryDataChannel: SocketChannel
+        get() = dataChannels.first()
+}
 
 class HandshakeException(message: String) : IOException(message)
 
 /**
  * Role-decoupled TCP pairing coordinator.
- * Supports default flow (Sender hosts QR/listener) AND broken-camera role swap
- * (Receiver hosts QR/listener while Sender scans/connects) without flipping transfer roles.
+ * Negotiates persistent control + N parallel data SocketChannels (1..4) identically
+ * across default QR and broken-camera role-swap topologies.
  */
 class HandshakeCoordinator(
     private val socketRegistry: SocketRegistry,
@@ -84,7 +87,7 @@ class HandshakeCoordinator(
         hostTransferRole: TransferRole,
         localDeviceName: String,
         chunkBytes: Int,
-        maxStreams: Int = 1,
+        maxStreams: Int = 4,
     ): PairedSession {
         try {
             val controlSocket = listeners.controlServer.accept().apply {
@@ -119,7 +122,7 @@ class HandshakeCoordinator(
             }
 
             val sessionId = UUID.randomUUID().toString()
-            val negotiatedStreams = minOf(maxStreams.coerceAtLeast(1), frame.maxStreams.coerceAtLeast(1))
+            val negotiatedStreams = minOf(maxStreams.coerceIn(1, 4), frame.maxStreams.coerceIn(1, 4))
 
             WireProtocol.writeControlFrame(
                 controlSocket.getOutputStream(),
@@ -133,14 +136,16 @@ class HandshakeCoordinator(
                 ),
             )
 
-            listeners.dataServerChannel.socket().soTimeout = HANDSHAKE_TIMEOUT_MS
-            val dataChannel = listeners.dataServerChannel.accept().apply {
-                configureBlocking(true)
-                socket().tcpNoDelay = true
+            val dataChannels = ArrayList<SocketChannel>(negotiatedStreams)
+            repeat(negotiatedStreams) {
+                val dataChannel = listeners.dataServerChannel.accept().apply {
+                    configureBlocking(true)
+                    socket().tcpNoDelay = true
+                }
+                socketRegistry.register(dataChannel)
+                dataChannels.add(dataChannel)
             }
-            socketRegistry.register(dataChannel)
 
-            // Close listener sockets once control and data connections are established.
             socketRegistry.closeQuietly(listeners.controlServer)
             socketRegistry.closeQuietly(listeners.dataServerChannel)
             controlSocket.soTimeout = TRANSFER_CONTROL_TIMEOUT_MS
@@ -148,7 +153,7 @@ class HandshakeCoordinator(
             return PairedSession(
                 sessionId = sessionId,
                 controlSocket = controlSocket,
-                dataChannel = dataChannel,
+                dataChannels = dataChannels,
                 localTransferRole = hostTransferRole,
                 topology = ConnectionTopology.HOST_LISTENER,
                 peerDeviceName = frame.deviceName.ifBlank { "Peer Device" },
@@ -166,7 +171,7 @@ class HandshakeCoordinator(
         target: QrPairingPayload,
         localTransferRole: TransferRole,
         localDeviceName: String,
-        maxStreams: Int = 1,
+        maxStreams: Int = 4,
     ): PairedSession {
         if (target.hostRole == localTransferRole) {
             throw HandshakeException(
@@ -186,7 +191,7 @@ class HandshakeCoordinator(
                 protocolVersion = WireProtocol.PROTOCOL_VERSION,
                 pin = target.pin,
                 connectorTransferRole = localTransferRole,
-                maxStreams = maxStreams,
+                maxStreams = maxStreams.coerceIn(1, 4),
                 deviceName = localDeviceName,
             ),
         )
@@ -196,21 +201,26 @@ class HandshakeCoordinator(
                 if (!ack.accepted) {
                     throw HandshakeException("Peer rejected session")
                 }
-                val dataChannel = SocketChannel.open()
-                socketRegistry.register(dataChannel)
-                dataChannel.configureBlocking(true)
-                dataChannel.socket().tcpNoDelay = true
-                dataChannel.socket().connect(InetSocketAddress(target.ipv4, ack.dataPort), CONNECT_TIMEOUT_MS)
+                val streamCount = ack.negotiatedStreams.coerceIn(1, 4)
+                val dataChannels = ArrayList<SocketChannel>(streamCount)
+                repeat(streamCount) {
+                    val dataChannel = SocketChannel.open()
+                    socketRegistry.register(dataChannel)
+                    dataChannel.configureBlocking(true)
+                    dataChannel.socket().tcpNoDelay = true
+                    dataChannel.socket().connect(InetSocketAddress(target.ipv4, ack.dataPort), CONNECT_TIMEOUT_MS)
+                    dataChannels.add(dataChannel)
+                }
                 controlSocket.soTimeout = TRANSFER_CONTROL_TIMEOUT_MS
 
                 PairedSession(
                     sessionId = ack.sessionId,
                     controlSocket = controlSocket,
-                    dataChannel = dataChannel,
+                    dataChannels = dataChannels,
                     localTransferRole = localTransferRole,
                     topology = ConnectionTopology.CLIENT_CONNECTOR,
                     peerDeviceName = ack.peerDeviceName.ifBlank { "Peer Device" },
-                    negotiatedStreams = ack.negotiatedStreams,
+                    negotiatedStreams = streamCount,
                     chunkBytes = ack.chunkBytes,
                 )
             }

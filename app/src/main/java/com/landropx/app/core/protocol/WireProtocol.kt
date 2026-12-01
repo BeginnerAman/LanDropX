@@ -55,6 +55,32 @@ sealed interface ControlFrame {
         val resumeOffsets: Map<Int, Long> = emptyMap(),
     ) : ControlFrame
 
+    data class FileAck(
+        val fileId: Int,
+        val success: Boolean,
+        val errorCode: String = "",
+    ) : ControlFrame
+
+    data class QueueAdd(
+        val files: List<ManifestFileEntry>,
+    ) : ControlFrame
+
+    data class QueueAddAck(
+        val accepted: Boolean,
+        val errorCode: String = "",
+        val requiredBytes: Long = 0L,
+        val availableBytes: Long = 0L,
+        val resumeOffsets: Map<Int, Long> = emptyMap(),
+    ) : ControlFrame
+
+    data class QueueSkip(
+        val fileId: Int,
+    ) : ControlFrame
+
+    data object TransferPause : ControlFrame
+
+    data object TransferResume : ControlFrame
+
     data class TransferCancel(
         val reason: String,
     ) : ControlFrame
@@ -84,9 +110,16 @@ object WireProtocol {
     private const val TYPE_AUTH_ERROR: Byte = 0x03
     private const val TYPE_MANIFEST_OFFER: Byte = 0x10
     private const val TYPE_MANIFEST_RESPONSE: Byte = 0x11
+    private const val TYPE_FILE_ACK: Byte = 0x22
+    private const val TYPE_QUEUE_ADD: Byte = 0x30
+    private const val TYPE_QUEUE_SKIP: Byte = 0x31
+    private const val TYPE_QUEUE_ADD_ACK: Byte = 0x32
+    private const val TYPE_TRANSFER_PAUSE: Byte = 0x40
+    private const val TYPE_TRANSFER_RESUME: Byte = 0x41
     private const val TYPE_TRANSFER_CANCEL: Byte = 0x42
     private const val TYPE_SESSION_COMPLETE: Byte = 0x43
 
+    const val STREAM_EOF_FILE_ID: Int = -1
     const val DATA_FILE_MAGIC: Int = 0x4C445832 // "LDX2"
     const val DATA_END_MAGIC: Int = 0x454E4432  // "END2"
     const val DATA_HEADER_SIZE_BYTES: Int = 4 + 4 + 8 + 8 // 24 bytes
@@ -125,14 +158,7 @@ object WireProtocol {
 
             is ControlFrame.ManifestOffer -> {
                 type = TYPE_MANIFEST_OFFER
-                dataOut.writeInt(frame.files.size)
-                for (entry in frame.files) {
-                    dataOut.writeInt(entry.fileId)
-                    dataOut.writeUTF(entry.name)
-                    dataOut.writeUTF(entry.mimeType)
-                    dataOut.writeLong(entry.sizeBytes)
-                    dataOut.writeByte(entry.category.wireCode.toInt())
-                }
+                writeManifestEntries(dataOut, frame.files)
             }
 
             is ControlFrame.ManifestResponse -> {
@@ -141,11 +167,41 @@ object WireProtocol {
                 dataOut.writeUTF(frame.errorCode)
                 dataOut.writeLong(frame.requiredBytes)
                 dataOut.writeLong(frame.availableBytes)
-                dataOut.writeInt(frame.resumeOffsets.size)
-                for ((fileId, offset) in frame.resumeOffsets) {
-                    dataOut.writeInt(fileId)
-                    dataOut.writeLong(offset)
-                }
+                writeOffsetsMap(dataOut, frame.resumeOffsets)
+            }
+
+            is ControlFrame.FileAck -> {
+                type = TYPE_FILE_ACK
+                dataOut.writeInt(frame.fileId)
+                dataOut.writeBoolean(frame.success)
+                dataOut.writeUTF(frame.errorCode)
+            }
+
+            is ControlFrame.QueueAdd -> {
+                type = TYPE_QUEUE_ADD
+                writeManifestEntries(dataOut, frame.files)
+            }
+
+            is ControlFrame.QueueAddAck -> {
+                type = TYPE_QUEUE_ADD_ACK
+                dataOut.writeBoolean(frame.accepted)
+                dataOut.writeUTF(frame.errorCode)
+                dataOut.writeLong(frame.requiredBytes)
+                dataOut.writeLong(frame.availableBytes)
+                writeOffsetsMap(dataOut, frame.resumeOffsets)
+            }
+
+            is ControlFrame.QueueSkip -> {
+                type = TYPE_QUEUE_SKIP
+                dataOut.writeInt(frame.fileId)
+            }
+
+            ControlFrame.TransferPause -> {
+                type = TYPE_TRANSFER_PAUSE
+            }
+
+            ControlFrame.TransferResume -> {
+                type = TYPE_TRANSFER_RESUME
             }
 
             is ControlFrame.TransferCancel -> {
@@ -216,47 +272,37 @@ object WireProtocol {
                 message = bodyIn.readUTF(),
             )
 
-            TYPE_MANIFEST_OFFER -> {
-                val count = bodyIn.readInt()
-                if (count < 0 || count > 100_000) {
-                    throw IOException("Invalid manifest count: $count")
-                }
-                val files = ArrayList<ManifestFileEntry>(count)
-                repeat(count) {
-                    files.add(
-                        ManifestFileEntry(
-                            fileId = bodyIn.readInt(),
-                            name = bodyIn.readUTF(),
-                            mimeType = bodyIn.readUTF(),
-                            sizeBytes = bodyIn.readLong(),
-                            category = PayloadCategory.fromWireCode(bodyIn.readByte()),
-                        ),
-                    )
-                }
-                ControlFrame.ManifestOffer(files)
-            }
+            TYPE_MANIFEST_OFFER -> ControlFrame.ManifestOffer(readManifestEntries(bodyIn))
 
-            TYPE_MANIFEST_RESPONSE -> {
-                val accepted = bodyIn.readBoolean()
-                val errorCode = bodyIn.readUTF()
-                val required = bodyIn.readLong()
-                val available = bodyIn.readLong()
-                val resumeCount = bodyIn.readInt()
-                if (resumeCount < 0 || resumeCount > 100_000) {
-                    throw IOException("Invalid resume offset count: $resumeCount")
-                }
-                val offsets = LinkedHashMap<Int, Long>(resumeCount)
-                repeat(resumeCount) {
-                    offsets[bodyIn.readInt()] = bodyIn.readLong()
-                }
-                ControlFrame.ManifestResponse(
-                    accepted = accepted,
-                    errorCode = errorCode,
-                    requiredBytes = required,
-                    availableBytes = available,
-                    resumeOffsets = offsets,
-                )
-            }
+            TYPE_MANIFEST_RESPONSE -> ControlFrame.ManifestResponse(
+                accepted = bodyIn.readBoolean(),
+                errorCode = bodyIn.readUTF(),
+                requiredBytes = bodyIn.readLong(),
+                availableBytes = bodyIn.readLong(),
+                resumeOffsets = readOffsetsMap(bodyIn),
+            )
+
+            TYPE_FILE_ACK -> ControlFrame.FileAck(
+                fileId = bodyIn.readInt(),
+                success = bodyIn.readBoolean(),
+                errorCode = bodyIn.readUTF(),
+            )
+
+            TYPE_QUEUE_ADD -> ControlFrame.QueueAdd(readManifestEntries(bodyIn))
+
+            TYPE_QUEUE_ADD_ACK -> ControlFrame.QueueAddAck(
+                accepted = bodyIn.readBoolean(),
+                errorCode = bodyIn.readUTF(),
+                requiredBytes = bodyIn.readLong(),
+                availableBytes = bodyIn.readLong(),
+                resumeOffsets = readOffsetsMap(bodyIn),
+            )
+
+            TYPE_QUEUE_SKIP -> ControlFrame.QueueSkip(fileId = bodyIn.readInt())
+
+            TYPE_TRANSFER_PAUSE -> ControlFrame.TransferPause
+
+            TYPE_TRANSFER_RESUME -> ControlFrame.TransferResume
 
             TYPE_TRANSFER_CANCEL -> ControlFrame.TransferCancel(reason = bodyIn.readUTF())
 
@@ -267,6 +313,57 @@ object WireProtocol {
 
             else -> throw IOException("Unsupported control frame type: $type")
         }
+    }
+
+    private fun writeManifestEntries(out: DataOutputStream, files: List<ManifestFileEntry>) {
+        out.writeInt(files.size)
+        for (entry in files) {
+            out.writeInt(entry.fileId)
+            out.writeUTF(entry.name)
+            out.writeUTF(entry.mimeType)
+            out.writeLong(entry.sizeBytes)
+            out.writeByte(entry.category.wireCode.toInt())
+        }
+    }
+
+    private fun readManifestEntries(input: DataInputStream): List<ManifestFileEntry> {
+        val count = input.readInt()
+        if (count < 0 || count > 100_000) {
+            throw IOException("Invalid manifest count: $count")
+        }
+        val files = ArrayList<ManifestFileEntry>(count)
+        repeat(count) {
+            files.add(
+                ManifestFileEntry(
+                    fileId = input.readInt(),
+                    name = input.readUTF(),
+                    mimeType = input.readUTF(),
+                    sizeBytes = input.readLong(),
+                    category = PayloadCategory.fromWireCode(input.readByte()),
+                ),
+            )
+        }
+        return files
+    }
+
+    private fun writeOffsetsMap(out: DataOutputStream, offsets: Map<Int, Long>) {
+        out.writeInt(offsets.size)
+        for ((fileId, offset) in offsets) {
+            out.writeInt(fileId)
+            out.writeLong(offset)
+        }
+    }
+
+    private fun readOffsetsMap(input: DataInputStream): Map<Int, Long> {
+        val count = input.readInt()
+        if (count < 0 || count > 100_000) {
+            throw IOException("Invalid resume offset count: $count")
+        }
+        val offsets = LinkedHashMap<Int, Long>(count)
+        repeat(count) {
+            offsets[input.readInt()] = input.readLong()
+        }
+        return offsets
     }
 
     fun encodeDataHeader(header: DataFileHeader): ByteBuffer {

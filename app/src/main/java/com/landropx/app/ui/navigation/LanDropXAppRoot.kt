@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -25,6 +26,7 @@ import com.landropx.app.ui.screens.home.TransferEntryRole
 import com.landropx.app.ui.screens.picker.PayloadPickerScreen
 import com.landropx.app.ui.screens.picker.PayloadPickerViewModel
 import com.landropx.app.ui.screens.transfer.ActiveTransferScreen
+import kotlinx.coroutines.launch
 
 enum class AppScreenRoute {
     HOME,
@@ -37,6 +39,7 @@ enum class AppScreenRoute {
 @Composable
 fun LanDropXAppRoot(container: AppContainer) {
     var currentRoute by remember { mutableStateOf(AppScreenRoute.HOME) }
+    val uiScope = rememberCoroutineScope()
 
     val homeViewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(container.networkMonitor),
@@ -83,10 +86,10 @@ fun LanDropXAppRoot(container: AppContainer) {
         homeViewModel.onResumeLifecycle()
     }
 
-    // Auto-route from Transferring to Outcome when transfer finishes, cancels, or fails.
     LaunchedEffect(transferState) {
         when (transferState) {
             is TransferSessionState.Completed,
+            is TransferSessionState.InsufficientStorage,
             is TransferSessionState.Cancelled,
             is TransferSessionState.Failed,
             -> {
@@ -129,7 +132,6 @@ fun LanDropXAppRoot(container: AppContainer) {
 
     when (currentRoute) {
         AppScreenRoute.HOME -> {
-            // In Phase 2, once network is Ready, navigate straight into Picker or Connect.
             val modal = homeState.modalState
             if (modal is HomeModalState.ReadyProceed) {
                 LaunchedEffect(modal) {
@@ -204,6 +206,16 @@ fun LanDropXAppRoot(container: AppContainer) {
             if (active != null) {
                 ActiveTransferScreen(
                     state = active,
+                    onPauseResumeClick = { container.transferEngine.togglePauseResume() },
+                    onAddFilesPicked = { uris ->
+                        uiScope.launch {
+                            val resolved = container.fileUriResolver.resolveOutgoingUris(uris)
+                            if (resolved.isNotEmpty()) {
+                                container.transferEngine.addFilesToActiveQueue(resolved)
+                            }
+                        }
+                    },
+                    onSkipFileClick = { fileId -> container.transferEngine.skipQueuedFile(fileId) },
                     onCancelClick = { container.transferEngine.cancelTransfer() },
                 )
             } else {
