@@ -12,6 +12,7 @@ import android.os.Build
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.pm.PackageInfoCompat
 import com.landropx.app.core.common.DispatcherProvider
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -68,7 +69,7 @@ class InstalledAppsRepository(
                         @Suppress("DEPRECATION")
                         packageManager.getPackageInfo(pkg, 0)
                     }
-                    pkgInfo.versionName ?: pkgInfo.longVersionCode.toString()
+                    pkgInfo.versionName ?: PackageInfoCompat.getLongVersionCode(pkgInfo).toString()
                 }.getOrDefault("1.0")
 
                 val hasSplit = appInfo.splitSourceDirs?.isNotEmpty() == true
