@@ -1,7 +1,7 @@
 # LanDropX v2 — Progress Tracker
 
-**Current Status:** `Phase 2 Implemented — Verifying via GitHub Actions CI`  
-**Active Phase:** `Phase 2 (In Progress — CI Verification)` -> Next: `Phase 3`  
+**Current Status:** `Phase 2 Complete — Ready for Phase 3 Confirmation`  
+**Active Phase:** `Phase 2 (Done — Green CI Run 46703361146)` -> Next: `Phase 3`  
 **Last Updated:** `2026-12-01`
 
 ---
@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | Clean-slate architectural & UX specifications | `[x] Complete` | All 6 `specs/*.md` files written |
 | **Phase 1** | Skeleton, GitHub Actions CI, Reactive Wi-Fi Engine & Dark Liquid Glass Home UI | `[x] Complete` | `testDebugUnitTest`, `lintDebug`, `assembleDebug` pass |
-| **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[-] Verifying CI` | Loopback transfer + cancel + role-swap tests pass |
+| **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[x] Complete` | Loopback transfer + cancel + role-swap tests pass |
 | **Phase 3** | Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32, Storage Pre-Check & Live Queue | `[ ] Pending` | Resume, CRC32, storage check & queue tests pass |
 | **Phase 4** | Foreground Speed Lock, 1-Tap Install/Open, Quiet Ad Slot & Play Store R8 Release | `[ ] Pending` | Release `.aab`/`.apk` builds cleanly via CI + Phase 4 tests pass |
 
@@ -41,7 +41,7 @@
 - [x] Length-prefixed binary control protocol + role-decoupled `HELLO` handshake.
 - [x] `ZeroCopySender` (`FileChannel.transferTo()` bounded slices) + automatic fallback to pooled direct `ByteBuffer` adaptive chunking (`64 KB–256 KB`).
 - [x] Active Transfer Screen (`tnum`, single-line metric rows, zero overlap) + `SocketRegistry` instant Cancel (cancels `Job` + closes raw sockets + cleans incomplete files).
-- [-] JVM unit tests for QR codec, role-swap handshake, loopback zero-copy + fallback transfer, and instant socket-close cancel.
+- [x] JVM unit tests for QR codec, role-swap handshake, loopback zero-copy + fallback transfer, and instant socket-close cancel.
 
 ## Phase 3: Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32 Integrity, Storage Pre-Check & Live Queue Controls
 - [ ] `StorageSpaceChecker` (`StatFs` pre-transfer check + upfront insufficient-storage alert).
@@ -83,4 +83,4 @@
 | :--- | :--- | :--- | :--- |
 | `2026-12-01` | Phase 0 | Authored all 6 clean-slate v2 specification documents under `specs/`. | Verified only `specs/*.md` created; zero application code written. |
 | `2026-12-01` | Phase 1 | Built clean-slate v2 `:app` skeleton, GitHub Actions CI (`ci.yml`), Play-Store-safe manifest, offline-first `LocalNetworkResolver` & `LocalNetworkMonitor`, Dark Liquid Glass theme/components/Lucide icons, `HomeScreen` + `HomeViewModel`, and unit tests. | GitHub Actions run `46698808330` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
-| `2026-12-01` | Phase 2 | Implemented payload picker (installed APKs + SAF/Media), `ldx://v2` QR codec + CameraX/ZXing scanner + broken-camera role swap + manual fallback, binary framing, role-decoupled `HandshakeCoordinator`, `ZeroCopyFileTransfer` + direct `ByteBuffer` fallback, `ActiveTransferScreen`, `SocketRegistry` instant Cancel, and Phase 2 unit tests. | Pending GitHub Actions CI run. |
+| `2026-12-01` | Phase 2 | Implemented payload picker (installed APKs + SAF/Media), `ldx://v2` QR codec + CameraX/ZXing scanner + broken-camera role swap + manual fallback, binary framing, role-decoupled `HandshakeCoordinator`, `ZeroCopyFileTransfer` + direct `ByteBuffer` fallback, `ActiveTransferScreen`, `SocketRegistry` instant Cancel, and Phase 2 unit tests. | GitHub Actions run `46703361146` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
