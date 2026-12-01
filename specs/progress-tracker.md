@@ -1,7 +1,7 @@
 # LanDropX v2 — Progress Tracker
 
-**Current Status:** `Phase 1 Implemented — Verifying via GitHub Actions CI`  
-**Active Phase:** `Phase 1 (In Progress — CI Verification)` -> Next: `Phase 2`  
+**Current Status:** `Phase 1 Complete — Ready for Phase 2 Confirmation`  
+**Active Phase:** `Phase 1 (Done — Green CI Run 46698808330)` -> Next: `Phase 2`  
 **Last Updated:** `2026-12-01`
 
 ---
@@ -10,7 +10,7 @@
 | Phase | Scope | Status | Exit Gate |
 | :--- | :--- | :--- | :--- |
 | **Phase 0** | Clean-slate architectural & UX specifications | `[x] Complete` | All 6 `specs/*.md` files written |
-| **Phase 1** | Skeleton, GitHub Actions CI, Reactive Wi-Fi Engine & Dark Liquid Glass Home UI | `[-] Verifying CI` | `testDebugUnitTest`, `lintDebug`, `assembleDebug` pass |
+| **Phase 1** | Skeleton, GitHub Actions CI, Reactive Wi-Fi Engine & Dark Liquid Glass Home UI | `[x] Complete` | `testDebugUnitTest`, `lintDebug`, `assembleDebug` pass |
 | **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[ ] Pending` | Loopback transfer + cancel + role-swap tests pass |
 | **Phase 3** | Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32, Storage Pre-Check & Live Queue | `[ ] Pending` | Resume, CRC32, storage check & queue tests pass |
 | **Phase 4** | Foreground Speed Lock, 1-Tap Install/Open, Quiet Ad Slot & Play Store R8 Release | `[ ] Pending` | Release `.aab`/`.apk` builds cleanly via CI + Phase 4 tests pass |
@@ -33,7 +33,7 @@
 - [x] `.github/workflows/ci.yml` (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
 - [x] `LocalNetworkMonitor` (`NetworkCallback` w/o internet capability + `WIFI_STATE_CHANGED_ACTION` + `ON_RESUME` re-probe) & tablet-safe RFC 1918 IPv4 resolver (`Off`, `WifiOnNoNetwork`, `Ready`).
 - [x] Dark Liquid Glass theme (`#0B0F17`, opaque modal scrim/surface, zero `Modifier.blur()`), custom `ic_lucide_*.xml` vectors (zero emojis), Home Screen (status pill + Send/Receive cards), and One-Tap Wi-Fi Enable modal.
-- [-] JVM unit tests (`LocalNetworkResolverTest`, `HomeViewModelTest`) and CI verification (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
+- [x] JVM unit tests (`LocalNetworkResolverTest`, `HomeViewModelTest`) and CI verification (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
 
 ## Phase 2: QR Connection with Broken-Camera Role Swap + Zero-Copy / Fallback Transfer Engine & Working Cancel
 - [ ] Sender payload picker: Installed Apps (`.apk` via `<queries>`) + multi-file SAF/Photo Picker.
@@ -77,4 +77,4 @@
 | Date / Turn | Phase | Summary of Changes | Checks / Verification |
 | :--- | :--- | :--- | :--- |
 | `2026-12-01` | Phase 0 | Authored all 6 clean-slate v2 specification documents under `specs/`. | Verified only `specs/*.md` created; zero application code written. |
-| `2026-12-01` | Phase 1 | Built clean-slate v2 `:app` skeleton, GitHub Actions CI (`ci.yml`), Play-Store-safe manifest, offline-first `LocalNetworkResolver` & `LocalNetworkMonitor`, Dark Liquid Glass theme/components/Lucide icons, `HomeScreen` + `HomeViewModel`, and unit tests. | Pending GitHub Actions CI run (`testDebugUnitTest`, `lintDebug`, `assembleDebug`). |
+| `2026-12-01` | Phase 1 | Built clean-slate v2 `:app` skeleton, GitHub Actions CI (`ci.yml`), Play-Store-safe manifest, offline-first `LocalNetworkResolver` & `LocalNetworkMonitor`, Dark Liquid Glass theme/components/Lucide icons, `HomeScreen` + `HomeViewModel`, and unit tests. | GitHub Actions run `46698808330` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
