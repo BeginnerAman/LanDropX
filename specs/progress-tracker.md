@@ -1,9 +1,9 @@
 # LanDropX — Implementation Progress Tracker
 
 ## Current State
-- **Active Phase:** Phase 2 Verified Green in CI — Awaiting confirmation for **Phase 3**
+- **Active Phase:** Phase 3 Verified Green in CI — Awaiting confirmation for **Phase 4**
 - **Last Updated:** 2026-12-01
-- **Status Summary:** Phase 2 pure-Kotlin TCP/HTTP engines, adaptive local network binding, NSD+UDP discovery, MediaStore/SAF/APK storage pipeline, `TransferForegroundService`, zero-CDN Laptop Web UI, QR code generation, live UI wiring, and JVM unit tests implemented (`e6d20a2`). GitHub Actions run `46647137252` passed (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
+- **Status Summary:** Phase 3 persistent `TrustedDeviceRepository` + SHA-256 auth-proof handshake, passive auto-discovery on permitted launch, offline `CameraX` + `zxing:core` QR scanner with manual IP fallback, pure-Kotlin `SmartTextDetector` (OTP/Phone/URL), Smart Text View pill chips + Paste + peer sync, and JVM unit tests implemented (`770f38a`). GitHub Actions run `46651046006` passed (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
 
 ---
 
@@ -44,13 +44,13 @@
 ---
 
 ## Phase 3: Trusted Device Auto-Reconnect & Smart Text Actions (OTP/Call/Link)
-- [ ] Implement `data/TrustedDeviceRepository` (persistent random `deviceId`, display name, auth token, last-seen metadata)
-- [ ] Implement pairing handshake + verification + one-tap auto-reconnect chip strip on Home Hub (no re-scanning on returning network)
-- [ ] Optional contextual offline QR scanner (`CameraX` + `zxing:core` with immediate manual IP/PIN fallback if camera permission denied)
-- [ ] Implement pure-Kotlin `engine/smarttext` rule-based detector (ReDoS-safe regexes for OTP, Phone Number, HTTP/HTTPS URL, bounded `16 KB` input)
-- [ ] Wire Smart Text synchronization over both Phone-to-Phone TCP and Laptop HTTP `/api/text`
-- [ ] Build Smart Text View conditional pill chips (`Copy OTP`, `Call` via `ACTION_DIAL`, `Open Link` via `ACTION_VIEW`) with zero clutter on plain messages
-- [ ] Write comprehensive JVM unit tests for Smart Text detection (OTP variants, international/local phone formats, URLs, non-matching prose, adversarial inputs) and Trusted Device matching
+- [x] Implement `data/TrustedDeviceRepository` (persistent random `deviceId`, display name, auth token, last-seen metadata)
+- [x] Implement pairing handshake + verification + one-tap auto-reconnect chip strip on Home Hub (no re-scanning on returning network)
+- [x] Optional contextual offline QR scanner (`CameraX` + `zxing:core` with immediate manual IP/PIN fallback if camera permission denied)
+- [x] Implement pure-Kotlin `engine/smarttext` rule-based detector (ReDoS-safe regexes for OTP, Phone Number, HTTP/HTTPS URL, bounded `16 KB` input)
+- [x] Wire Smart Text synchronization over both Phone-to-Phone TCP and Laptop HTTP `/api/text`
+- [x] Build Smart Text View conditional pill chips (`Copy OTP`, `Call` via `ACTION_DIAL`, `Open Link` via `ACTION_VIEW`) with zero clutter on plain messages
+- [x] Write comprehensive JVM unit tests for Smart Text detection (OTP variants, international/local phone formats, URLs, non-matching prose, adversarial inputs) and Trusted Device matching & verify green CI (`46651046006`)
 
 ---
 
@@ -72,3 +72,4 @@
 | 2026-12-01 | GPU-light Dark Liquid Glass via alpha fills + hairline gradients (no live `Modifier.blur`) | Prevents frame drops on low-end / older Android GPUs |
 | 2026-12-01 | CI provisions Gradle `8.11.1` via `gradle/actions/setup-gradle@v4` (`validate-wrappers: false`) | Avoids committing binary `gradle-wrapper.jar` while keeping `gradle-wrapper.properties` synced for AGP `8.9.2` + Kotlin `2.1.0` |
 | 2026-12-01 | Pure-Kotlin `MiniJson` inside `engine/util` instead of Android `org.json` inside `engine/` | Avoids `org.json not mocked` errors in JVM unit tests with zero external dependencies |
+| 2026-12-01 | Offline QR scanner via `CameraX 1.4.2` + `zxing:core` + `hardware.camera required="false"` | 100% offline scan without Google Play Services module download; safe Play Store tablet compatibility |
