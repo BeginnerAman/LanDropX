@@ -1,8 +1,8 @@
 # LanDropX v2 — Progress Tracker
 
-**Current Status:** `Specs Updated for Phase 5 & Phase 6 (Phases 0–4 Verified Complete) — Awaiting Phase 5 Confirmation`  
-**Active Phase:** `Ready for Phase 5 (Feather-Light Scroll & Zero-Lag UI Optimization)`  
-**Last Updated:** `2026-12-01`
+**Current Status:** `Phase 5 Complete — Ready for Phase 6 Confirmation`  
+**Active Phase:** `Phase 5 Complete (CI 46719240750 · 49 tests passed) — Ready for Phase 6`  
+**Last Updated:** `2026-12-02`
 
 ---
 
@@ -14,7 +14,7 @@
 | **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[x] Complete` | Loopback transfer + cancel + role-swap tests pass |
 | **Phase 3** | Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32, Storage Pre-Check & Live Queue | `[x] Complete` | Resume, CRC32, storage check & queue tests pass |
 | **Phase 4** | Foreground Speed Lock, 1-Tap Install/Open, Quiet Ad Slot & Play Store R8 Release | `[x] Complete` | Release `.aab`/`.apk` builds cleanly via CI + Phase 4 tests pass |
-| **Phase 5** | Feather-Light Scroll & Zero-Lag UI Optimization (Lists, Async Icons & Zero-Alloc Rows) | `[ ] Pending` | Zero Main-thread icon decode, `@Immutable` + `key`/`contentType` on all lists, zero Phase 1–4 regressions + CI green |
+| **Phase 5** | Feather-Light Scroll & Zero-Lag UI Optimization (Lists, Async Icons & Zero-Alloc Rows) | `[x] Complete` | Zero Main-thread icon decode, `@Immutable` + `key`/`contentType` on all lists, zero Phase 1–4 regressions + CI green |
 | **Phase 6** | Zero-Install Laptop Browser Mode & Uncluttered Smart Text (LAN HTTP/1.1 + Regex Pills) | `[ ] Pending` | Custom HTTP/1.1 + zero-CDN web UI + streaming upload/`Range` 206 + Smart Text TCP/HTTP + ReDoS-safe pills + CI green |
 
 ---
@@ -61,12 +61,12 @@
 - [x] JVM unit tests for wake-lock release, notification throttling, and ad cooldown/offline collapse.
 
 ## Phase 5: Feather-Light Scroll & Zero-Lag UI Optimization
-- [ ] `@Immutable` pre-formatted UI list models across **Transfer Complete file list**, **Installed App (`.apk`) picker list**, and **File/Queue lists**.
-- [ ] Stable `key = { ... }` and `contentType = { ... }` on every `LazyColumn` / `LazyRow` item.
-- [ ] Bounded `AppIconLruCache` + async `Dispatchers.IO` icon & media thumbnail decoding downsampled to exact display `px` (e.g., `48.dp`) — zero synchronous `PackageManager.getApplicationIcon` or thumbnail decoding during scroll/composition.
-- [ ] Hoisted `Brush`, `RoundedCornerShape`, `TextStyle`, and `Modifier` chains outside item composables; flat low-overdraw dark glass rows (`1.dp` border + single alpha fill).
-- [ ] Lazy-rendered Transfer Complete file list optimized for smooth 60/120fps scrolling across 50–500 transferred items.
-- [ ] JVM unit tests (`app/src/test/`) + **Anti-Regression Verification** proving Zero-Copy, Byte-Level Pause/Resume, QR Role Swap, CRC32, Instant Cancel, and Reactive Wi-Fi/Tablet Detection remain intact.
+- [x] `@Immutable` pre-formatted UI list models across **Transfer Complete file list**, **Installed App (`.apk`) picker list**, and **File/Queue lists**.
+- [x] Stable `key = { ... }` and `contentType = { ... }` on every `LazyColumn` / `LazyRow` item.
+- [x] Bounded `AppIconLruCache` + async `Dispatchers.IO` icon & media thumbnail decoding downsampled to exact display `px` (e.g., `40.dp`) — zero synchronous `PackageManager.getApplicationIcon` or thumbnail decoding during scroll/composition.
+- [x] Hoisted `Brush`, `RoundedCornerShape`, `TextStyle`, and `Modifier` chains outside item composables; flat low-overdraw dark glass rows (`1.dp` border + single alpha fill).
+- [x] Lazy-rendered Transfer Complete file list optimized for smooth 60/120fps scrolling across 50–500 transferred items (eliminated nested `verticalScroll` + `LazyColumn`).
+- [x] JVM unit tests (`app/src/test/`) + **Anti-Regression Verification** proving Zero-Copy, Byte-Level Pause/Resume, QR Role Swap, CRC32, Instant Cancel, and Reactive Wi-Fi/Tablet Detection remain intact.
 
 ## Phase 6: Zero-Install Laptop Browser Mode & Uncluttered Smart Text
 - [ ] Minimal Home Screen updates: compact Top Bar **Laptop Mode** pill toggle (`ic_lucide_laptop`) + slim quiet **Smart Text** bar (`ic_lucide_message_square_text`) below **Send** and **Receive** hero cards.
@@ -99,6 +99,8 @@
 | Phase 4 Service & Actions | `service/{NotificationThrottlePolicy,WakeLockGuard,TransferForegroundService}.kt`, `core/storage/ReceivedActionLauncher.kt`, `res/xml/file_paths.xml`, `ic_lucide_folder_open.xml` | Phase 4 |
 | Phase 4 Ads, Outcome & CI | `ui/ads/{AdCooldownPolicy,AdSlotController}.kt`, `ui/screens/complete/TransferOutcomeScreen.kt`, `.github/workflows/release.yml`, `app/proguard-rules.pro` | Phase 4 |
 | Unit Tests (Phase 4) | `NotificationThrottlePolicyTest.kt`, `WakeLockGuardTest.kt`, `AdCooldownPolicyTest.kt` | Phase 4 |
+| Phase 5 Scroll & Icon Cache | `core/storage/AppIconLruCache.kt` (`IconDownsampler`), `ui/components/FlatGlassListRow.kt`, updated `InstalledAppsRepository.kt`, `PayloadPickerViewModel.kt`, `PayloadPickerScreen.kt`, `ActiveTransferScreen.kt`, `TransferOutcomeScreen.kt`, `GlassCard.kt`, `TransferSessionModels.kt`, `TransferPayload.kt` | Phase 5 |
+| Unit Tests (Phase 5) | `IconDownsamplerTest.kt`, `PayloadPickerViewModelTest.kt`, `TransferOutcomeMapperTest.kt` | Phase 5 |
 
 ---
 
@@ -112,3 +114,4 @@
 | `2026-12-01` | Phase 4 | Implemented `TransferForegroundService` (`dataSync`) + `WakeLockGuard` + `NotificationThrottlePolicy`, `ReceivedActionLauncher` (1-tap Install APK / Open), `AdCooldownPolicy` + offline-collapsing `AdMobAdSlotController`, R8 rules, `release.yml`, and Phase 4 unit tests. | Debug CI `46708128715` (`testDebugUnitTest`, `lintDebug`, `assembleDebug`) & Release R8 CI `46708140061` (`testReleaseUnitTest`, `bundleRelease`, `assembleRelease`) both green. |
 | `2026-12-01` | Bugfix | Fixed multi-stream per-file progress tracking in `TransferEngine` (`selectPrimaryDisplayItem`) so completed parallel files never leave the active file progress card stuck at 100%; added live `%` on active queue rows and parallel progress regression tests. | GitHub Actions run `46713535403` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug`); APK downloaded to `Downloads`. |
 | `2026-12-01` | Spec Update (Phases 5–6) | Updated all 6 `specs/*.md` files (`project-overview.md`, `architecture.md`, `code-standards.md`, `ui-context.md`, `ai-workflow-rules.md`, `progress-tracker.md`) to specify **Phase 5 (Feather-Light Scroll & Async Icon/Thumbnail Optimization)**, **Phase 6 (Zero-Install Laptop Browser Mode & Uncluttered Smart Text)**, Token-Saving Read Matrix entries, and Phase 1–4 anti-regression guardrails. | Zero source/Gradle/manifest files modified (spec-only turn). Awaiting user confirmation to begin Phase 5. |
+| `2026-12-02` | Phase 5 | Implemented `AppIconLruCache` + `IconDownsampler` (exact display-px async icon & media thumbnail decoding on `Dispatchers.IO`), `FlatGlassListRow` zero-overdraw row component, `@Immutable` pre-formatted list models, `key` + `contentType` + hoisted shapes/callbacks across `PayloadPickerScreen`, `ActiveTransferScreen`, and `TransferOutcomeScreen` (removed nested scroll), hardened `SocketRegistry.markCancelled()` + `TransferEngine.cancelTransfer()` state ordering, and added Phase 5 unit tests. | GitHub Actions run `46719240750` green (`testDebugUnitTest`: `49 tests, 0 failures`, `lintDebug`, `assembleDebug`). |
