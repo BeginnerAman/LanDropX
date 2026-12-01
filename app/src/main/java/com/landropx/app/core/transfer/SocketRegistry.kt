@@ -24,6 +24,10 @@ class SocketRegistry {
         activeTargets.clear()
     }
 
+    fun markCancelled() {
+        cancelledFlag.set(true)
+    }
+
     fun <T : Closeable> register(resource: T): T {
         if (cancelledFlag.get()) {
             runCatching { resource.close() }

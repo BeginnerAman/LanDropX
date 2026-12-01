@@ -149,10 +149,12 @@ class TransferEngine(
         val role = activeRole.get()
         val control = activeControlSocket.get()
         isPaused.value = false
+        socketRegistry.markCancelled()
         activeJob?.cancel()
 
         scope.launch {
             socketRegistry.closeAllExcept(keep = control, deleteIncompleteTargets = true)
+            _state.value = TransferSessionState.Cancelled(role = role, reason = reason)
             if (control != null && !control.isClosed) {
                 val notifyJob = launch {
                     runCatching {
@@ -167,8 +169,6 @@ class TransferEngine(
             }
             socketRegistry.closeQuietly(control)
         }
-
-        _state.value = TransferSessionState.Cancelled(role = role, reason = reason)
     }
 
     private fun startSessionInternal(
