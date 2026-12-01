@@ -1,9 +1,9 @@
 # LanDropX — Implementation Progress Tracker
 
 ## Current State
-- **Active Phase:** Phase 1 Verified Green in CI — Ready for **Phase 2**
+- **Active Phase:** Phase 2 Verified Green in CI — Awaiting confirmation for **Phase 3**
 - **Last Updated:** 2026-12-01
-- **Status Summary:** Connected local repo to `BeginnerAman/LanDropX` (`main`). Fixed `CoarseFineLocation` manifest lint check (`2e03bb3`) and confirmed GitHub Actions run `46644941832` passed (`testDebugUnitTest`, `lintDebug`, `assembleDebug`) with `landropx-debug-apk` artifact uploaded.
+- **Status Summary:** Phase 2 pure-Kotlin TCP/HTTP engines, adaptive local network binding, NSD+UDP discovery, MediaStore/SAF/APK storage pipeline, `TransferForegroundService`, zero-CDN Laptop Web UI, QR code generation, live UI wiring, and JVM unit tests implemented (`e6d20a2`). GitHub Actions run `46647137252` passed (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
 
 ---
 
@@ -31,15 +31,15 @@
 ---
 
 ## Phase 2: Core Local Transfer Engine (Phone-to-Phone + Laptop Browser HTTP Server)
-- [ ] Implement `engine/protocol` pure-Kotlin framed TCP protocol (`ControlHeader` + `8-byte` length streamed file chunks + progress throttler)
-- [ ] Implement `platform/network` local IPv4 binder, `Network.bindSocket` cellular bypass prevention, and `WifiInfo` band/speed adaptive chunk sizing (`64 KB`–`256 KB`)
-- [ ] Implement `platform/discovery` NSD (`_landropx._tcp.`) + UDP broadcast beacon fallback (`47821`) + manual IP/PIN & QR URI support
-- [ ] Implement `platform/storage` SAF/Photo Picker input streams, launcher-query APK exporter, and `MediaStore` `Downloads/LanDropX` pending writer with atomic cancel cleanup
-- [ ] Implement `TransferForegroundService` (`dataSync` type, progress notification, `MulticastLock` lifecycle hygiene)
-- [ ] Implement `engine/http` + `platform/server` custom coroutine HTTP/1.1 server (`GET /`, `/api/files`, `/api/download/{id}` with `Range` 206, streaming `POST /api/upload` multipart parser, `/api/text`)
-- [ ] Build zero-CDN Dark Liquid Glass Laptop Web UI (`assets/web/index.html`) + QR bitmap generator (`zxing:core`)
-- [ ] Wire Home Hub Send/Receive, Laptop Browser Sheet, Active Transfer, and Transfer Complete screens to live engine `StateFlow`
-- [ ] Write JVM unit tests (framing, chunk streaming, cancellation cleanup, HTTP multipart boundary splitting, filename path-traversal sanitization)
+- [x] Implement `engine/protocol` pure-Kotlin framed TCP protocol (`ControlHeader` + `8-byte` length streamed file chunks + progress throttler)
+- [x] Implement `platform/network` local IPv4 binder, `Network.bindSocket` cellular bypass prevention, and `WifiInfo` band/speed adaptive chunk sizing (`64 KB`–`256 KB`)
+- [x] Implement `platform/discovery` NSD (`_landropx._tcp.`) + UDP broadcast beacon fallback (`47821`) + manual IP/PIN & QR URI support
+- [x] Implement `platform/storage` SAF/Photo Picker input streams, launcher-query APK exporter, and `MediaStore` `Downloads/LanDropX` pending writer with atomic cancel cleanup
+- [x] Implement `TransferForegroundService` (`dataSync` type, progress notification, `MulticastLock` lifecycle hygiene)
+- [x] Implement `engine/http` + `platform/server` custom coroutine HTTP/1.1 server (`GET /`, `/api/files`, `/api/download/{id}` with `Range` 206, streaming `POST /api/upload` multipart parser, `/api/text`)
+- [x] Build zero-CDN Dark Liquid Glass Laptop Web UI (`assets/web/index.html`) + QR bitmap generator (`zxing:core`)
+- [x] Wire Home Hub Send/Receive, Laptop Browser Sheet, Active Transfer, and Transfer Complete screens to live engine `StateFlow`
+- [x] Write JVM unit tests (framing, chunk streaming, cancellation cleanup, HTTP multipart boundary splitting, filename path-traversal sanitization) & verify green CI (`46647137252`)
 
 ---
 
@@ -71,3 +71,4 @@
 | 2026-12-01 | Avoid `QUERY_ALL_PACKAGES` & `MANAGE_EXTERNAL_STORAGE`; use `<queries>` launcher intent + SAF + `MediaStore` | Required for clean Google Play Store approval |
 | 2026-12-01 | GPU-light Dark Liquid Glass via alpha fills + hairline gradients (no live `Modifier.blur`) | Prevents frame drops on low-end / older Android GPUs |
 | 2026-12-01 | CI provisions Gradle `8.11.1` via `gradle/actions/setup-gradle@v4` (`validate-wrappers: false`) | Avoids committing binary `gradle-wrapper.jar` while keeping `gradle-wrapper.properties` synced for AGP `8.9.2` + Kotlin `2.1.0` |
+| 2026-12-01 | Pure-Kotlin `MiniJson` inside `engine/util` instead of Android `org.json` inside `engine/` | Avoids `org.json not mocked` errors in JVM unit tests with zero external dependencies |
