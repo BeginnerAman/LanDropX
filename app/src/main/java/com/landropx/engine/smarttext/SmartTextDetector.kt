@@ -14,11 +14,11 @@ object SmartTextDetector {
     private val URL_REGEX = Regex("(?i)\\bhttps?://[^\\s<>\"'\\]]+")
 
     private val OTP_KEYWORD_BEFORE_REGEX = Regex(
-        "(?i)\\b(?:otp|one[\\s-]?time[\\s-]?(?:password|passcode|code)|verification\\s+code|security\\s+code|passcode|pin|verify|2fa|auth(?:entication)?\\s+code|login\\s+code)\\b[^0-9\\n]{0,24}(?<![0-9.-])([0-9]{4,8})(?![0-9.-])\\b"
+        "(?i)\\b(?:otp|one[\\s-]?time[\\s-]?(?:password|passcode|code)|verification\\s+code|security\\s+code|passcode|pin|verify|2fa|auth(?:entication)?\\s+code|login\\s+code)\\b[^0-9\\n]{0,24}(?<!\\d[.-])([0-9]{4,8})(?![0-9]|\\.[0-9]|-[0-9])\\b"
     )
 
     private val OTP_KEYWORD_AFTER_REGEX = Regex(
-        "(?i)(?<![0-9.-])\\b([0-9]{4,8})\\b(?![0-9.-])[^a-z0-9\\n]{1,12}(?:is\\s+your\\s+|for\\s+)?(?:otp|verification\\s+code|security\\s+code|passcode|pin|2fa)\\b"
+        "(?i)(?<!\\d[.-])\\b([0-9]{4,8})\\b(?![0-9]|\\.[0-9]|-[0-9])[^a-z0-9\\n]{1,12}(?:is\\s+your\\s+|for\\s+)?(?:otp|verification\\s+code|security\\s+code|passcode|pin|2fa)\\b"
     )
 
     private val OTP_STANDALONE_REGEX = Regex("^\\s*([0-9]{4,8})\\s*$")

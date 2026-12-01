@@ -72,6 +72,7 @@ class SmartTextDetectorTest {
     fun `plain prose dates ips and order numbers produce zero entity chips`() {
         assertTrue(SmartTextDetector.detect("Remember to pick up the USB-C adapter.").isEmpty())
         assertTrue(SmartTextDetector.detect("Server 192.168.1.42 on 2026-12-01 size 2048576 order #9876543").isEmpty())
+        assertTrue(SmartTextDetector.detect("Pin price 1234.56 or version 1234-56").isEmpty())
     }
 
     @Test
