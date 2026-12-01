@@ -5,48 +5,30 @@ plugins {
 }
 
 android {
-    namespace = "com.landropx"
+    namespace = "com.landropx.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.landropx"
+        applicationId = "com.landropx.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    val keystorePath = System.getenv("LANDROPX_KEYSTORE_PATH")
-    val hasReleaseKeystore = !keystorePath.isNullOrBlank() && file(keystorePath).exists()
-
-    signingConfigs {
-        if (hasReleaseKeystore) {
-            create("release") {
-                storeFile = file(keystorePath!!)
-                storePassword = System.getenv("LANDROPX_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("LANDROPX_KEY_ALIAS")
-                keyPassword = System.getenv("LANDROPX_KEY_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
-        debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
-        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
-            if (hasReleaseKeystore) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+        }
+        debug {
+            isMinifyEnabled = false
         }
     }
 
@@ -61,23 +43,16 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 
     packaging {
         resources {
-            excludes += setOf(
-                "/META-INF/{AL2.0,LGPL2.1}",
-                "META-INF/DEPENDENCIES",
-                "META-INF/LICENSE*",
-                "META-INF/NOTICE*"
-            )
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
 
     lint {
         abortOnError = true
-        warningsAsErrors = false
         checkReleaseBuilds = false
     }
 }
@@ -88,12 +63,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.zxing.core)
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -101,6 +70,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
+
+    implementation(libs.kotlinx.coroutines.android)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

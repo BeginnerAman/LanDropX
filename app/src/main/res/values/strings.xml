@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LanDropX</string>
+    <string name="home_send_title">Send</string>
+    <string name="home_send_subtitle">Apps, photos, videos &amp; files</string>
+    <string name="home_receive_title">Receive</string>
+    <string name="home_receive_subtitle">Scan QR or open receiver</string>
+    <string name="wifi_status_off">Wi-Fi Off</string>
+    <string name="wifi_status_on_no_network">Wi-Fi On · Connect to a network</string>
+    <string name="wifi_status_ready_format">Wi-Fi Ready · %1$s</string>
+    <string name="modal_wifi_off_title">Wi-Fi is Off</string>
+    <string name="modal_wifi_off_body">Turn on Wi-Fi on both devices and join the same network or hotspot to transfer offline at full speed.</string>
+    <string name="modal_wifi_no_net_title">Connect to a Network</string>
+    <string name="modal_wifi_no_net_body">Wi-Fi is on, but this device is not connected to a local router or mobile hotspot yet.</string>
+    <string name="action_turn_on_wifi">Turn On Wi-Fi</string>
+    <string name="action_open_wifi_settings">Wi-Fi Settings</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="phase1_ready_title">Local Network Ready</string>
+    <string name="phase1_ready_body_format">Device IP %1$s on %2$s is ready for %3$s. QR pairing and file transfer screens activate in Phase 2.</string>
+    <string name="role_send">sending</string>
+    <string name="role_receive">receiving</string>
 </resources>

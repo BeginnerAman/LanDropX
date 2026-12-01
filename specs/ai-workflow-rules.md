@@ -1,45 +1,36 @@
-# LanDropX — AI Workflow & Token-Saving Rules
+# LanDropX v2 — AI Workflow & Token-Discipline Rules
 
-## 1. Strict Phase-by-Phase Execution
-- Development MUST proceed sequentially according to `specs/progress-tracker.md`:
-  - **Phase 0:** Specifications Complete
-  - **Phase 1:** Project Skeleton, GitHub Actions Build Workflow & Dark Liquid Glass App Shell
-  - **Phase 2:** Core Local Transfer Engine (Phone-to-Phone + Laptop Browser HTTP Server)
-  - **Phase 3:** Trusted Device Auto-Reconnect & Smart Text Actions (OTP/Call/Link)
-  - **Phase 4:** Performance Tuning, Graceful Fallbacks, Non-Intrusive Ad Slots & Play Store Polish
-- **Hard Boundary Rule:** NEVER implement code or dependencies belonging to a later phase while working on the current phase. Wait for user confirmation before crossing major phase boundaries unless explicitly instructed to continue.
+## §1. Core Operating Rules
+1. **Spec-First Discipline:** Do NOT invent dependencies, permissions, screens, or protocol changes outside `specs/`. If a requirement truly conflicts with Android platform rules, update the relevant spec first and note why in `specs/progress-tracker.md`.
+2. **Strict Phase Isolation:** Implement ONLY the active phase in `specs/progress-tracker.md`. Do not pre-build Phase 4 ads in Phase 1 or Phase 3 pipelining in Phase 2 unless creating minimal clean interfaces explicitly required by the current phase.
+3. **Surgical Context Reads:** NEVER load all 6 spec files wholesale during coding turns. Locate section headers with `rg -n "^## " specs/` and read ONLY the sections listed in the **Token-Saving Read Matrix** (`§2`) via `StartLine`/`EndLine`.
+4. **Source Reading Discipline:** Search codebase with `rg -n` before opening files; read only relevant line windows (`<= 150` lines per read). Never re-read unchanged files in the same turn.
+5. **No Unverified Claims:** Only report tests, lint, or builds as passing if executed after the final edit with observed pass output. Note CI-only verification explicitly if local Android SDK is absent.
 
-## 2. Token-Saving Context Loading Protocol
-Future coding turns MUST NOT read all specification files or scan the whole codebase unnecessarily. Load **only** what the active phase requires:
+## §2. Token-Saving Read Matrix (Mandatory Pre-Coding Filter)
+Before starting work on any phase, read **ONLY** the mapped sections below and **SKIP** all unlisted sections:
 
-| Active Phase | Required Specs to Read | Skip Reading |
-|---|---|---|
-| **Any Turn (Start)** | `specs/progress-tracker.md` | — |
-| **Phase 1** | `architecture.md` (§1–2, §5), `code-standards.md` (§1–2, §6), `ui-context.md` | `project-overview.md`, HTTP/protocol details |
-| **Phase 2** | `architecture.md` (§3–4), `code-standards.md` (§3–5, §7), `ui-context.md` (§4.2–4.4) | `project-overview.md`, Ad/SmartText specs |
-| **Phase 3** | `project-overview.md` (§3.3–3.4), `architecture.md` (§3.2), `code-standards.md` (§5, §7), `ui-context.md` (§4.1, §4.5) | HTTP multipart details |
-| **Phase 4** | `architecture.md` (§4–5), `code-standards.md` (§1, §4, §6), `ui-context.md` (§5) | Completed engine internals unless optimizing |
+| Phase | Read ONLY These Spec Sections | Explicitly SKIP |
+| :--- | :--- | :--- |
+| **Phase 1**<br>Skeleton, CI, Wi-Fi Engine & Home UI Shell | • `specs/progress-tracker.md` (Phase 1 + Active Status)<br>• `specs/code-standards.md`: `§1`, `§2`, `§3`, `§4`, `§5` (Phase 1)<br>• `specs/architecture.md`: `§1`, `§2` (`§2.1`–`§2.4`)<br>• `specs/ui-context.md`: `§1`, `§2`, `§3.1` | • `project-overview.md` (all)<br>• `architecture.md`: `§3`–`§6`<br>• `ui-context.md`: `§3.2`–`§3.5` |
+| **Phase 2**<br>Payload Picker, QR + Role Swap, Zero-Copy/Fallback & Cancel | • `specs/progress-tracker.md` (Phase 2 + File Registry)<br>• `specs/project-overview.md`: `§3`, `§4`<br>• `specs/architecture.md`: `§3`, `§4.1`, `§5.4` (Cancel)<br>• `specs/code-standards.md`: `§1.2`, `§3`, `§5` (Phase 2)<br>• `specs/ui-context.md`: `§2.2`, `§3.2`, `§3.3`, `§3.4` | • `architecture.md`: `§2`, `§4.2`, `§5.1`–`§5.3`, `§6`<br>• `code-standards.md`: `§4`<br>• `ui-context.md`: `§3.1`, `§3.5` |
+| **Phase 3**<br>Pause/Resume, Multi-Stream, CRC32, Storage Check & Queue | • `specs/progress-tracker.md` (Phase 3 + File Registry)<br>• `specs/architecture.md`: `§4.2`, `§5` (`§5.1`–`§5.4`)<br>• `specs/code-standards.md`: `§3`, `§5` (Phase 3)<br>• `specs/ui-context.md`: `§2.2`, `§3.4` | • `project-overview.md` (all)<br>• `architecture.md`: `§2`, `§3`, `§6`<br>• `code-standards.md`: `§1`, `§2`, `§4`<br>• `ui-context.md`: `§1`, `§3.1`–`§3.3`, `§3.5` |
+| **Phase 4**<br>Foreground Service, 1-Tap Actions, Quiet Ad Slot & Release | • `specs/progress-tracker.md` (Phase 4 + File Registry)<br>• `specs/architecture.md`: `§6`<br>• `specs/code-standards.md`: `§1.1` (Ads), `§2`, `§4` (Release), `§5` (Phase 4)<br>• `specs/ui-context.md`: `§3.5` | • `project-overview.md` (all)<br>• `architecture.md`: `§2`–`§5`<br>• `ui-context.md`: `§3.1`–`§3.4` |
 
-- **Targeted Code Reads:** Search symbols first (`rg`), then read specific line ranges (`<= 150` lines) instead of dumping entire files.
+## §3. Mandatory End-of-Turn Protocol
+At the end of **EVERY** coding turn (before replying to the user), the agent MUST update `specs/progress-tracker.md`:
+1. Update checkbox states (`[x]` / `[-]`) for completed or in-progress deliverables.
+2. Update the **Current Active Phase** and **Next Action** header fields.
+3. Append a concise row to **Session Execution Log** (`Date/Turn`, `Phase`, `Summary of Changes`, `Tests/Checks Run`).
+4. Add/update any new key files in the **Implemented File Registry** so future turns do not waste tokens searching the tree.
 
-## 3. Memory & Continuity Rule (`progress-tracker.md`)
-At the end of **every** completed task or coding turn:
-1. Update `specs/progress-tracker.md`:
-   - Mark finished checklist items `[x]`.
-   - Update `Active Phase` and `Current Status` summary (1–2 lines).
-   - Append concise entries to `Decision Log` only when an architectural choice, fallback, or workaround is introduced.
-2. Never leave completed work untracked in chat history alone.
-
-## 4. Non-Negotiable Architecture & UX Guardrails
-Before finalizing any turn's edits, verify against these invariants:
-- [ ] **Zero Emojis:** No Unicode emojis anywhere in Compose strings, notifications, web UI HTML, or logs exposed to users. Use Lucide icons exclusively.
-- [ ] **Zero Ads in Transfer Flow:** Active Transfer, Home Hub, Laptop Browser Sheet, and Smart Text View MUST contain zero ads. Only Transfer Complete may host a single quiet ad slot below action buttons (wired in Phase 4).
-- [ ] **Zero Whole-File RAM Buffering:** No `.readBytes()` or unbounded buffers on file streams or HTTP uploads.
-- [ ] **Play Store Safety:** No `MANAGE_EXTERNAL_STORAGE`, no `QUERY_ALL_PACKAGES`, no `ACTION_CALL`, no cold-launch permission prompts.
-- [ ] **Offline First:** Laptop web UI (`assets/web/index.html`) uses zero external CDNs, fonts, or scripts.
-
-## 5. Cloud Build & Verification Discipline
-- This project targets **GitHub Actions cloud builds** (`ubuntu-latest`) rather than requiring a heavy local Android Studio installation.
-- In every coding turn:
-  - If Gradle / Android SDK is available locally, run `./gradlew testDebugUnitTest lintDebug assembleDebug` and report exact observed output.
-  - If local environment lacks Android SDK / Gradle runtime, explicitly verify Kotlin/Gradle syntax, imports, resource XML validity, and pure-JVM checks if available, and clearly state: *"Deferred full Android Gradle build/lint to GitHub Actions CI"* — **never fabricate test or build passes**.
+## §4. Non-Negotiable Anti-Regression Guardrails
+Verify these invariants are never broken across edits:
+- [ ] **Offline Transfer Purity:** `LocalNetworkMonitor` NEVER requires `NET_CAPABILITY_INTERNET` or `NET_CAPABILITY_VALIDATED`. (In Phase 4, ONLY `AdSlotController` checks internet availability separately.)
+- [ ] **Tablet Wi-Fi Detection:** IPv4 enumeration inspects all `isUp && !isLoopback` RFC 1918 interfaces — never hardcoded to `wlan0` only.
+- [ ] **3-State Accuracy:** Wi-Fi radio ON without router/hotspot emits `WifiOnNoNetwork` (*"Wi-Fi On · Connect to a network"*), never *"Wi-Fi Off"*.
+- [ ] **Role-Swap Direction Lock:** Broken-camera QR/Scan toggle only swaps listener vs connector; `SENDER` always sends and `RECEIVER` always receives.
+- [ ] **Zero Whole-File RAM Buffering:** `.readBytes()` and full-file `ByteArrayOutputStream` never appear in transfer code.
+- [ ] **Instant Cancel Unblocking:** Cancel cancels coroutine `Job` AND invokes `SocketRegistry.closeAllImmediately()` so blocking I/O terminates in `< 50 ms`.
+- [ ] **UI Discipline:** Zero emojis anywhere; 100% `ic_lucide_*.xml` vectors; zero `Modifier.blur()`; modal scrim `>= 0.72f` + surface `#111827` (`0.96f–0.98f`); `tnum` + `maxLines = 1` + `softWrap = false` on transfer metrics.
+- [ ] **Ad Quarantine:** Zero ad SDK calls or UI slots outside `TransferCompleteScreen`, `>= 24.dp` below primary buttons, and `0.dp` collapse when offline or under cooldown.

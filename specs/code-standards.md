@@ -1,82 +1,70 @@
-# LanDropX — Code Standards & Engineering Constraints
+# LanDropX v2 — Code, Stack & CI Standards
 
-## 1. Kotlin, SDK & Gradle Standards
-- **Language:** Kotlin (official Kotlin coding conventions, explicit visibility on public APIs, immutable `val` by default).
-- **SDK Targets (`gradle/libs.versions.toml`):**
-  - `minSdk = 26` (Android 8.0)
-  - `compileSdk = 35` (Android 15)
-  - `targetSdk = 35` (Verify Play Store annual targetSdk policy before release)
-  - `jvmTarget = "17"`
-- **APK Size Optimization (`release` buildType):**
-  - `isMinifyEnabled = true`
-  - `isShrinkResources = true`
-  - Enable `android.nonTransitiveRClass=true` and `android.enableR8.fullMode=true` (via `gradle.properties`).
-  - Strip duplicate `META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}` in `packaging.resources.excludes`.
+## §1. Lean Tech Stack (Minimum APK Size)
+### §1.1 Allowed Dependencies
+- **Language & Async:** Kotlin 2.x, `kotlinx-coroutines-android`, `kotlinx-coroutines-core`.
+- **UI (Minimal Compose BOM):** `androidx.compose.ui:ui`, `foundation`, `material3`, `ui-tooling-preview`, `androidx.activity:activity-compose`, `androidx.lifecycle:lifecycle-runtime-compose`, `lifecycle-viewmodel-compose`.
+- **AndroidX Core:** `androidx.core:core-ktx`, `androidx.documentfile:documentfile` (optional minimal if needed, prefer direct `ContentResolver` + `DocumentsContract`).
+- **QR & Camera (Minimal):**
+  - `com.google.zxing:core` (QR encoding + decoding).
+  - Minimal CameraX (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`) with `<uses-feature android:name="android.hardware.camera" android:required="false" />`.
+- **Ads (Phase 4 ONLY):** Official Google Mobile Ads SDK isolated behind `AdSlotController` interface; zero initialization or network call prior to Phase 4 or when offline.
 
-## 2. Dependency Policy (Zero-Bloat Gate)
-### Approved Libraries
-- `androidx.core:core-ktx`, `androidx.activity:activity-compose`, `androidx.lifecycle:lifecycle-runtime-ktx`, `androidx.lifecycle:lifecycle-viewmodel-compose`
-- Minimal Jetpack Compose BOM (`compose.ui`, `compose.foundation`, `compose.material3`)
-- `org.jetbrains.kotlinx:kotlinx-coroutines-android`
-- `com.google.zxing:core` (QR code encoding/decoding core only)
-- Optional Phase 3/4 QR scan: `androidx.camera:camera-{core,camera2,lifecycle,view}` (only if camera scan enabled)
-- Optional Phase 4 Ad slot: Google Mobile Ads SDK isolated behind `AdSlotProvider`
-- Test: `junit:junit`, `org.jetbrains.kotlinx:kotlinx-coroutines-test`
+### §1.2 Strictly Banned Dependencies & APIs
+- **Banned Libraries:** `material-icons-extended`, `Ktor`, `Netty`, `OkHttp`/`Retrofit`, `Gson`, `Moshi`, `Hilt`/`Dagger`, `Koin`, `Glide`/`Coil` (use lightweight native `Bitmap` / `Drawable` caching for small app icon thumbnails), `ML Kit` barcode scanner (bloat), `RxJava`.
+- **Banned APIs:**
+  - `InputStream.readBytes()`, `File.readBytes()`, `ByteArrayOutputStream` for transfer file payloads.
+  - `GlobalScope`, `runBlocking` on Main thread, `Thread.sleep()`.
+  - `Modifier.blur()` in Compose.
+  - Hardcoding `"wlan0"` as the only valid local Wi-Fi interface.
+  - Requiring `NET_CAPABILITY_INTERNET` or `NET_CAPABILITY_VALIDATED`.
+  - Emojis anywhere in UI strings, logs visible to user, or notification text.
 
-### Strictly Banned Libraries
-- `material-icons-extended` (use custom Lucide vector drawables only)
-- Heavy networking/server stacks: Ktor Server, Netty, NanoHTTPD, Retrofit, OkHttp
-- Reflection JSON/DI frameworks: Gson, Moshi, Jackson, Dagger, Hilt, Koin
-- Image loading bloat: Glide, Fresco, Picasso (use native `BitmapFactory`/`ThumbnailUtils` with bounded `inSampleSize`)
-- RxJava / Guava / ML Kit / TensorFlow Lite
+## §2. SDK, R8 & Play Store Manifest Rules
+- **SDK Levels:** `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35`.
+- **Release Optimization:**
+  - `isMinifyEnabled = true`, `isShrinkResources = true` with `proguard-android-optimize.txt` + app keep rules for CameraX/ZXing/AdMob (Phase 4).
+  - Output `.aab` (Play Store) and `.apk` (direct sideload/CI verification).
+- **Manifest Permissions (Minimal & Contextual):**
+  - Normal: `INTERNET`, `ACCESS_WIFI_STATE`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`.
+  - Runtime (Contextual only):
+    - `CAMERA`: Requested ONLY when Camera Scanner mode is active; denial offers instant 1-tap **"Switch to QR"** swap.
+    - `POST_NOTIFICATIONS` (API 33+): Requested contextually before starting transfer service; transfer still functions if denied.
+    - `WRITE_EXTERNAL_STORAGE` (`android:maxSdkVersion="28"`): Only on Android 8–9 for saving to public Downloads/Media folders.
+  - **Banned Permissions:** `MANAGE_EXTERNAL_STORAGE`, `QUERY_ALL_PACKAGES`, `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `READ_MEDIA_IMAGES`/`VIDEO`/`AUDIO` (use System Photo Picker / SAF `ACTION_OPEN_DOCUMENT` instead — zero broad media permissions required!).
+  - **APK Install:** `REQUEST_INSTALL_PACKAGES` (paired with Play Store App Permission Declaration for device-to-device file/APK transfer app; user-triggered 1-tap install only).
+- **Installed Apps Discovery (`<queries>`):**
+  ```xml
+  <queries>
+      <intent>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+      </intent>
+  </queries>
+  ```
+- **Hardware Feature Declarations:**
+  - `<uses-feature android:name="android.hardware.camera" android:required="false" />`
+  - `<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />`
+  - `<uses-feature android:name="android.hardware.wifi" android:required="true" />`
 
-## 3. Memory, Streaming & I/O Rules
-1. **Zero Whole-File Memory Buffering:** `File.readBytes()`, `InputStream.readBytes()`, and `ByteArrayOutputStream` for file payloads are **banned**.
-2. **Bounded Chunk Buffers:** Allocate fixed chunk buffers (`64 KB`–`256 KB`) per active transfer stream; reuse the buffer across loop iterations.
-3. **Resource Closing:** Wrap every `Socket`, `ServerSocket`, `InputStream`, `OutputStream`, `Cursor`, and `ParcelFileDescriptor` in `.use { ... }`.
-4. **Atomic / Clean Partial Cleanup:**
-   - Write incoming files to `.part` or `MediaStore` `IS_PENDING = 1`.
-   - On cancellation or exception, delete incomplete `.part` / pending `MediaStore` row inside `finally`, then rethrow `CancellationException`.
-5. **Main Thread Protection:** All file, socket, `PackageManager`, and bitmap decode calls MUST run on `Dispatchers.IO` or `Dispatchers.Default`.
+## §3. Kotlin, Concurrency & Resource Hygiene Standards
+- **Dispatcher Injection:** Every repository, engine, and ViewModel accepts explicit `DispatcherProvider` (`io`, `default`, `main`) so JVM unit tests run deterministically with `StandardTestDispatcher` / `UnconfinedTestDispatcher`.
+- **Socket & Channel Ownership:** All open `Socket`, `ServerSocket`, `SocketChannel`, `FileChannel`, and `ParcelFileDescriptor` instances MUST be registered in `SocketRegistry` on creation and removed in `finally`. Closing `SocketRegistry` interrupts all blocking transfers synchronously.
+- **Locale-Invariant Formatting:** Always pass `Locale.US` when formatting protocol numbers, speeds, and file sizes (`String.format(Locale.US, "%.1f MB/s", ...)`).
+- **Zero-Crash Guardrails:** Wrap `ContentResolver`, `PackageManager`, `StatFs`, and `Intent` launches in defensive `runCatching` / explicit error states surfaced cleanly in UI (never uncaught `SecurityException` or `ActivityNotFoundException`).
+- **Immutability:** UI state models MUST be immutable `@Immutable` / `data class` / `sealed interface` exposed via `StateFlow`.
 
-## 4. Concurrency, Power & Network Hygiene
-- Use structured concurrency (`CoroutineScope(SupervisorJob() + Dispatchers.IO)` owned by Service/ViewModel); **never** use `GlobalScope`.
-- Acquire `WifiManager.MulticastLock` *only* during active discovery and release in `finally`.
-- If `PowerManager.PARTIAL_WAKE_LOCK` is held during large background transfers, always pass a bounded timeout and release immediately when the transfer ends.
-- Set explicit socket timeouts (`soTimeout`, `connectTimeout`) so dead peers fail cleanly within seconds instead of leaking threads.
-- **No Unbounded Loops:** Throttle UI progress emissions (`>= 150 ms` interval or `>= 512 KB` delta) so Compose UI never drops frames on low-end CPUs.
+## §4. GitHub Actions Cloud CI Standards
+- **Workflow 1: `.github/workflows/ci.yml`** (on `push` and `pull_request`):
+  - Runner: `ubuntu-latest`, JDK 17 (`temurin`), `gradle/actions/setup-gradle@v4` (`gradle-version: '8.11.1'`).
+  - Steps: `gradle testDebugUnitTest lintDebug assembleDebug --no-daemon --stacktrace`.
+  - Fail fast on any compiler warning treated carefully, lint error, or failing test; upload `app/build/outputs/apk/debug/` and test/lint HTML artifacts.
+- **Workflow 2: `.github/workflows/release.yml`** (on `v*` tag push or `workflow_dispatch`):
+  - Decodes keystore secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) when configured, runs `./gradlew testReleaseUnitTest bundleRelease assembleRelease`, and uploads signed `.aab` and `.apk` artifacts.
 
-## 5. Security, Path Safety & Smart Text Guardrails
-- **Path Traversal Prevention:** Sanitize every incoming filename from Phone-to-Phone or Laptop Upload before writing (`substringAfterLast('/')`, `substringAfterLast('\\')`, strip `..`, null bytes, control chars, enforce safe fallback name like `file_<timestamp>`).
-- **Header & Text Bounds:**
-  - Maximum control JSON frame size: `64 KB`.
-  - Maximum HTTP request header size: `16 KB`.
-  - Maximum smart-text message length: `16 KB` (`16_384` chars).
-- **ReDoS-Safe Regexes:** All Smart Text regexes must avoid nested quantifiers (`(a+)+`), run on pre-bounded strings (`<= 16 KB`), and be pure Kotlin with unit tests covering adversarial inputs.
-- **Safe Intents:**
-  - Detected Phone Numbers MUST launch `Intent(Intent.ACTION_DIAL)` (never `ACTION_CALL` — avoids `CALL_PHONE` dangerous permission).
-  - Detected URLs MUST validate `http`/`https` scheme before `Intent(Intent.ACTION_VIEW)` (block `javascript:`, `file:`, `intent:` schemes).
-
-## 6. Play Store & Runtime Permission Compliance
-- **Banned Permissions:** NEVER declare `MANAGE_EXTERNAL_STORAGE` or `QUERY_ALL_PACKAGES`.
-- **Approved Manifest Permissions:**
-  - `INTERNET` (required by Android OS to open local `ServerSocket`/Wi-Fi sockets)
-  - `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`
-  - `NEARBY_WIFI_DEVICES` (`android:usesPermissionFlags="neverForLocation"`, API 33+)
-  - `ACCESS_COARSE_LOCATION` & `ACCESS_FINE_LOCATION` (`android:maxSdkVersion="32"`, requested *only* when user starts Phone-to-Phone discovery on API <= 32, with manual IP fallback if denied)
-  - `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK` (bounded partial wake lock during active transfers)
-  - `POST_NOTIFICATIONS` (API 33+, requested when starting transfer/server)
-  - `WRITE_EXTERNAL_STORAGE` (`android:maxSdkVersion="28"`)
-  - Optional `CAMERA` (requested *only* if user taps QR Scanner, with immediate IP/PIN fallback if denied)
-- **APK Sharing Compliance:** Use `<queries>` for `ACTION_MAIN` + `CATEGORY_LAUNCHER` to list shareable user apps, plus SAF `.apk` document picker fallback.
-- **Contextual Prompts Only:** Never request runtime permissions on cold app launch; request only when the user invokes the feature needing it.
-
-## 7. Pure Engine Boundary & Testing Gate
-- Files in `com.landropx.engine.*` MUST NOT import `android.*` or `androidx.*` (enables instant JVM unit testing in CI without Robolectric).
-- Required JVM unit tests per feature:
-  - Protocol frame serialization/deserialization & corruption/size-limit rejection
-  - Chunked stream copy & cancellation cleanup
-  - Multipart HTTP boundary parser (chunked splits across boundaries, path traversal sanitization)
-  - Smart Text regex detector (OTP, Phone, URL, normal non-matching prose, edge cases)
-  - Trusted Device matching & serialization
-- Every phase must maintain green `./gradlew testDebugUnitTest lintDebug assembleDebug` in CI.
+## §5. Mandatory Automated Testing Scope
+Every phase must include JVM unit tests (`app/src/test/`) verifying:
+- **Phase 1:** RFC 1918 IP filter & tablet interface priority, 3-state `LocalNetworkState` transitions (`Off` / `WifiOnNoNetwork` / `Ready`).
+- **Phase 2:** QR URI encode/decode, broken-camera role swap invariants (`SENDER` <-> `RECEIVER` preserved), protocol frame serialization, loopback socket zero-copy + fallback transfer, and instant socket-close Cancel latency & cleanup.
+- **Phase 3:** Byte-level `.part` resume offset exchange, multi-stream pipelining across multiple files, `CRC32` match/mismatch handling, `StatFs` storage pre-check rejection, and live `QUEUE_ADD` / `QUEUE_SKIP` without session drop.
+- **Phase 4:** Throttled notification cadence, wake-lock release guarantees, ad cooldown (`>= 2` transfers, `>= 120s`) & offline `0.dp` collapse logic.

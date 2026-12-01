@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <style name="Theme.LanDropX" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B0F17</item>
-        <item name="android:statusBarColor">#0B0F17</item>
-        <item name="android:navigationBarColor">#0B0F17</item>
-        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="android:windowBackground">@color/canvas_bg</item>
     </style>
+    <color name="canvas_bg">#0B0F17</color>
 </resources>
