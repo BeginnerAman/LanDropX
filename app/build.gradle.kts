@@ -108,6 +108,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.play.services.ads)
+    implementation(libs.guava)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
