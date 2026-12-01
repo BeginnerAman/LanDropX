@@ -131,7 +131,7 @@ fun LanDropXAppRoot(container: AppContainer) {
         AppScreenRoute.HOME -> {
             // In Phase 2, once network is Ready, navigate straight into Picker or Connect.
             val modal = homeState.modalState
-            if (modal is HomeModalState.Phase1ReadyPreview) {
+            if (modal is HomeModalState.ReadyProceed) {
                 LaunchedEffect(modal) {
                     homeViewModel.onDismissModal()
                     if (modal.role == TransferEntryRole.SEND) {

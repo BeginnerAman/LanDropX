@@ -45,7 +45,7 @@ class HomeViewModelTest {
         val ready = LocalNetworkState.Ready(ipv4 = "192.168.1.18", interfaceName = "wlan0")
         networkFlow.value = ready
         assertEquals(
-            HomeModalState.Phase1ReadyPreview(TransferEntryRole.SEND, ready),
+            HomeModalState.ReadyProceed(TransferEntryRole.SEND, ready),
             viewModel.uiState.value.modalState,
         )
         assertNull(viewModel.uiState.value.pendingAction)
@@ -59,7 +59,7 @@ class HomeViewModelTest {
 
         viewModel.onReceiveTapped()
         assertEquals(
-            HomeModalState.Phase1ReadyPreview(TransferEntryRole.RECEIVE, ready),
+            HomeModalState.ReadyProceed(TransferEntryRole.RECEIVE, ready),
             viewModel.uiState.value.modalState,
         )
 

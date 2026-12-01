@@ -19,7 +19,7 @@ enum class TransferEntryRole {
 sealed interface HomeModalState {
     data object EnableWifi : HomeModalState
     data object ConnectNetwork : HomeModalState
-    data class Phase1ReadyPreview(
+    data class ReadyProceed(
         val role: TransferEntryRole,
         val ready: LocalNetworkState.Ready,
     ) : HomeModalState
@@ -92,7 +92,7 @@ class HomeViewModel(
             is LocalNetworkState.Ready -> {
                 _uiState.update {
                     it.copy(
-                        modalState = HomeModalState.Phase1ReadyPreview(role, network),
+                        modalState = HomeModalState.ReadyProceed(role, network),
                         pendingAction = null,
                     )
                 }
@@ -108,7 +108,7 @@ class HomeViewModel(
         val updatedModal = when (latestNetwork) {
             is LocalNetworkState.Ready -> {
                 if (pending != null) {
-                    HomeModalState.Phase1ReadyPreview(pending, latestNetwork)
+                    HomeModalState.ReadyProceed(pending, latestNetwork)
                 } else if (current.modalState is HomeModalState.EnableWifi ||
                     current.modalState is HomeModalState.ConnectNetwork
                 ) {

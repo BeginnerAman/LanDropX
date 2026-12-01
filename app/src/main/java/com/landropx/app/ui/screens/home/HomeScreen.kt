@@ -40,7 +40,6 @@ import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
 import com.landropx.app.ui.components.StatusPill
 import com.landropx.app.ui.theme.LanDropColors
-import com.landropx.app.ui.theme.TabularNumeralStyle
 
 @Composable
 fun HomeScreen(
@@ -129,57 +128,7 @@ fun HomeScreen(
             )
         }
 
-        is HomeModalState.Phase1ReadyPreview -> {
-            val roleName = if (modal.role == TransferEntryRole.SEND) {
-                stringResource(R.string.role_send)
-            } else {
-                stringResource(R.string.role_receive)
-            }
-            OpaqueModalDialog(onDismissRequest = onDismissModal) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ModalIconBadge(
-                        iconRes = R.drawable.ic_lucide_shield_check,
-                        accent = LanDropColors.AccentSuccess,
-                    )
-                    Text(
-                        text = stringResource(R.string.phase1_ready_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(
-                        R.string.phase1_ready_body_format,
-                        modal.ready.ipv4,
-                        modal.ready.interfaceName,
-                        roleName,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                Button(
-                    onClick = onDismissModal,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = LanDropColors.AccentPrimary,
-                        contentColor = LanDropColors.CanvasBg,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_close),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LanDropColors.CanvasBg,
-                    )
-                }
-            }
-        }
-
+        is HomeModalState.ReadyProceed,
         null -> Unit
     }
 }
