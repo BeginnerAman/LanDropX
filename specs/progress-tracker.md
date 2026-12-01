@@ -1,7 +1,7 @@
 # LanDropX v2 — Progress Tracker
 
-**Current Status:** `All Phases Complete (Phase 0–6) — Ready for On-Device Testing & Release`  
-**Active Phase:** `Phase 6 Complete (CI 46722797829 · 60 tests passed)`  
+**Current Status:** `All Phases Complete (Phase 0–6) — Verified & Ready for On-Device Testing`  
+**Active Phase:** `Phase 6 + Mobile-to-Mobile Smart Text Complete (CI 46726219866 · 62 tests passed)`  
 **Last Updated:** `2026-12-02`
 
 ---
@@ -101,8 +101,8 @@
 | Unit Tests (Phase 4) | `NotificationThrottlePolicyTest.kt`, `WakeLockGuardTest.kt`, `AdCooldownPolicyTest.kt` | Phase 4 |
 | Phase 5 Scroll & Icon Cache | `core/storage/AppIconLruCache.kt` (`IconDownsampler`), `ui/components/FlatGlassListRow.kt`, updated `InstalledAppsRepository.kt`, `PayloadPickerViewModel.kt`, `PayloadPickerScreen.kt`, `ActiveTransferScreen.kt`, `TransferOutcomeScreen.kt`, `GlassCard.kt`, `TransferSessionModels.kt`, `TransferPayload.kt` | Phase 5 |
 | Unit Tests (Phase 5) | `IconDownsamplerTest.kt`, `PayloadPickerViewModelTest.kt`, `TransferOutcomeMapperTest.kt` | Phase 5 |
-| Phase 6 Laptop & Smart Text | `core/http/{HttpRangeParser,WebPairingQrCodec,MultipartStreamParser,LocalHttpServer}.kt`, `assets/web/index.html`, `core/smarttext/{SmartTextEntityDetector,SmartTextSyncManager}.kt`, updated `WireProtocol.kt` (`0x50 TEXT_SYNC`), `TransferEngine.kt`, `ui/screens/laptop/*`, `ui/screens/smarttext/*`, `HomeScreen.kt`, `HomeViewModel.kt`, `LanDropXAppRoot.kt`, `AppContainer.kt`, `ic_lucide_{laptop,message_square_text,phone,external_link}.xml` | Phase 6 |
-| Unit Tests (Phase 6) | `SmartTextEntityDetectorTest.kt`, `HttpRangeAndQrTest.kt`, `LocalHttpServerIntegrationTest.kt`, `WireProtocolTextSyncTest.kt` | Phase 6 |
+| Phase 6 Laptop & Smart Text | `core/http/{HttpRangeParser,WebPairingQrCodec,MultipartStreamParser,LocalHttpServer}.kt`, `assets/web/index.html`, `core/smarttext/{SmartTextEntityDetector,SmartTextSyncManager,SmartTextPeerSession}.kt`, updated `WireProtocol.kt` (`0x50 TEXT_SYNC`), `TransferEngine.kt`, `ui/screens/laptop/*`, `ui/screens/smarttext/*`, `HomeScreen.kt`, `HomeViewModel.kt`, `ActiveTransferScreen.kt`, `LanDropXAppRoot.kt`, `AppContainer.kt`, `ic_lucide_{laptop,message_square_text,phone,external_link}.xml` | Phase 6 |
+| Unit Tests (Phase 6) | `SmartTextEntityDetectorTest.kt`, `SmartTextPeerSessionTest.kt`, `HttpRangeAndQrTest.kt`, `LocalHttpServerIntegrationTest.kt`, `WireProtocolTextSyncTest.kt` | Phase 6 |
 
 ---
 
@@ -118,3 +118,4 @@
 | `2026-12-01` | Spec Update (Phases 5–6) | Updated all 6 `specs/*.md` files (`project-overview.md`, `architecture.md`, `code-standards.md`, `ui-context.md`, `ai-workflow-rules.md`, `progress-tracker.md`) to specify **Phase 5 (Feather-Light Scroll & Async Icon/Thumbnail Optimization)**, **Phase 6 (Zero-Install Laptop Browser Mode & Uncluttered Smart Text)**, Token-Saving Read Matrix entries, and Phase 1–4 anti-regression guardrails. | Zero source/Gradle/manifest files modified (spec-only turn). Awaiting user confirmation to begin Phase 5. |
 | `2026-12-02` | Phase 5 | Implemented `AppIconLruCache` + `IconDownsampler` (exact display-px async icon & media thumbnail decoding on `Dispatchers.IO`), `FlatGlassListRow` zero-overdraw row component, `@Immutable` pre-formatted list models, `key` + `contentType` + hoisted shapes/callbacks across `PayloadPickerScreen`, `ActiveTransferScreen`, and `TransferOutcomeScreen` (removed nested scroll), hardened `SocketRegistry.markCancelled()` + `TransferEngine.cancelTransfer()` state ordering, and added Phase 5 unit tests. | GitHub Actions run `46719240750` green (`testDebugUnitTest`: `49 tests, 0 failures`, `lintDebug`, `assembleDebug`). |
 | `2026-12-02` | Phase 6 | Implemented `LocalHttpServer` (`8080..8099` port auto-stepping), zero-RAM `MultipartStreamParser`, HTTP `Range` (`206`) downloads, zero-CDN `assets/web/index.html` with offline ISO-18004 QR SVG encoder, Phone-camera `Scan Laptop QR` (`WebPairingQrCodec`), `SmartTextEntityDetector` (ReDoS-safe OTP/Phone/URL regexes) + `SmartTextSyncManager` (`<= 16 KB` over `/api/text` and TCP `0x50 TEXT_SYNC`), uncluttered Home bar + `LaptopModeScreen` + `SmartTextScreen`, and Phase 6 tests. | GitHub Actions run `46722797829` green (`testDebugUnitTest`: `60 tests, 0 failures`, `lintDebug`, `assembleDebug`). |
+| `2026-12-02` | UX Fix + Mobile Smart Text | Restored pure `LanDropX` + full unclipped `StatusPill` in `HomeScreen` Top Bar by placing **Laptop** and **Smart Text** in a compact 2-tile row below **Send** & **Receive**; added standalone bidirectional Phone-to-Phone `SmartTextPeerSession` (`Show QR` / `Scan QR` / `IP & PIN` inside `SmartTextScreen`) plus live `Text` modal inside `ActiveTransferScreen`, `SmartTextPeerSessionTest`, and `HomeViewModelTest.onLaptopTapped`. | GitHub Actions run `46726219866` green (`testDebugUnitTest`: `62 tests, 0 failures`, `lintDebug`, `assembleDebug`); APK saved to `Downloads`. |
