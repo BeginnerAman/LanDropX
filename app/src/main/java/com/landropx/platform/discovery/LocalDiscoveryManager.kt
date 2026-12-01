@@ -306,12 +306,16 @@ class LocalDiscoveryManager(
                     val peerName = (map["name"] as? String).orEmpty().ifBlank { senderIp }.take(48)
                     val port = (map["port"] as? Number)?.toInt() ?: TransferProtocol.DEFAULT_TCP_PORT
 
+                    val isNewViaUdp = !endpointsByKey.containsKey(peerId)
                     endpointsByKey[peerId] = DiscoveredEndpoint(
                         deviceId = peerId,
                         name = peerName,
                         ipAddress = senderIp,
                         port = port
                     )
+                    if (isNewViaUdp && _mode.value == DiscoveryMode.NSD) {
+                        _mode.value = DiscoveryMode.UDP_FALLBACK
+                    }
                     publishPeers()
                 } catch (_: java.net.SocketTimeoutException) {
                     // Expected polling timeout so coroutine cancellation stays responsive

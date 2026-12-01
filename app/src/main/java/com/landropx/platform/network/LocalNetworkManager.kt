@@ -10,6 +10,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import com.landropx.engine.model.LinkBand
 import com.landropx.engine.model.LocalLinkStatus
+import com.landropx.engine.protocol.AdaptiveBufferAdvisor
 import com.landropx.platform.LinkStatusProvider
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -23,12 +24,14 @@ data class NetworkSnapshot(
     val wifiNetwork: Network?,
     val localAddress: InetAddress?,
     val broadcastAddress: InetAddress?,
-    val recommendedChunkBytes: Int
+    val recommendedChunkBytes: Int,
+    val socketBufferBytes: Int,
+    val hasValidatedInternet: Boolean
 )
 
 /**
  * Resolves active local Wi-Fi / Hotspot IPv4 interface, prevents Android cellular socket routing,
- * and computes adaptive stream chunk size (64 KB – 256 KB) from band/link speed and RAM tier.
+ * and computes adaptive stream chunk & socket buffer sizes via AdaptiveBufferAdvisor.
  */
 class LocalNetworkManager(
     private val context: Context
@@ -38,6 +41,8 @@ class LocalNetworkManager(
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val wifiNetwork = findWifiNetwork(cm)
         val caps = if (wifiNetwork != null) cm?.getNetworkCapabilities(wifiNetwork) else null
+        val activeCaps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val hasInternet = activeCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
         val ifaceInfo = findBestLocalIpv4()
         val localIp = ifaceInfo?.address?.hostAddress
@@ -46,13 +51,13 @@ class LocalNetworkManager(
         val isLowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
             ?.isLowRamDevice == true
 
-        val (band, label, chunkBytes) = resolveBandAndChunk(
+        val (band, label, linkSpeedMbps) = resolveBand(
             isWifiConnected = wifiNetwork != null,
             wifiInfo = wifiInfo,
             hasLocalInterface = ifaceInfo != null,
-            ifaceName = ifaceInfo?.ifaceName,
-            isLowRam = isLowRam
+            ifaceName = ifaceInfo?.ifaceName
         )
+        val bufferProfile = AdaptiveBufferAdvisor.advise(band, linkSpeedMbps, isLowRam)
 
         return NetworkSnapshot(
             linkStatus = LocalLinkStatus(
@@ -64,7 +69,9 @@ class LocalNetworkManager(
             wifiNetwork = wifiNetwork,
             localAddress = ifaceInfo?.address,
             broadcastAddress = ifaceInfo?.broadcast,
-            recommendedChunkBytes = chunkBytes
+            recommendedChunkBytes = bufferProfile.chunkSizeBytes,
+            socketBufferBytes = bufferProfile.socketBufferBytes,
+            hasValidatedInternet = hasInternet
         )
     }
 
@@ -102,15 +109,14 @@ class LocalNetworkManager(
         return runCatching { wm?.connectionInfo }.getOrNull()
     }
 
-    private fun resolveBandAndChunk(
+    private fun resolveBand(
         isWifiConnected: Boolean,
         wifiInfo: WifiInfo?,
         hasLocalInterface: Boolean,
-        ifaceName: String?,
-        isLowRam: Boolean
+        ifaceName: String?
     ): Triple<LinkBand, String, Int> {
         if (!hasLocalInterface) {
-            return Triple(LinkBand.OFFLINE, "Wi-Fi / Hotspot Off", 64 * 1024)
+            return Triple(LinkBand.OFFLINE, "Wi-Fi / Hotspot Off", 0)
         }
 
         val isApInterface = ifaceName?.let {
@@ -120,8 +126,7 @@ class LocalNetworkManager(
         } == true
 
         if (!isWifiConnected || isApInterface || wifiInfo == null) {
-            val chunk = if (isLowRam) 64 * 1024 else 128 * 1024
-            return Triple(LinkBand.HOTSPOT, "Hotspot · Ready", chunk)
+            return Triple(LinkBand.HOTSPOT, "Hotspot · Ready", 0)
         }
 
         val freqMhz = runCatching { wifiInfo.frequency }.getOrDefault(0)
@@ -142,14 +147,7 @@ class LocalNetworkManager(
             LinkBand.OFFLINE -> "Wi-Fi / Hotspot Off"
         }
 
-        val chunkBytes = when {
-            isLowRam -> 64 * 1024
-            (band == LinkBand.WIFI_6 || band == LinkBand.WIFI_5_GHZ) && (linkSpeedMbps > 150 || linkSpeedMbps <= 0) -> 256 * 1024
-            band == LinkBand.WIFI_2_4_GHZ -> 64 * 1024
-            else -> 128 * 1024
-        }
-
-        return Triple(band, bandLabel, chunkBytes)
+        return Triple(band, bandLabel, linkSpeedMbps)
     }
 
     private data class IfaceEntry(

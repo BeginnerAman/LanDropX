@@ -341,6 +341,18 @@ fun PeerConnectSheet(
                 }
             }
 
+            if (discoveryMode == DiscoveryMode.UDP_FALLBACK || discoveryMode == DiscoveryMode.MANUAL_ONLY) {
+                StatusPill(
+                    label = if (discoveryMode == DiscoveryMode.UDP_FALLBACK) {
+                        "Using local broadcast discovery fallback"
+                    } else {
+                        "Discovery restricted — use QR or Manual IP"
+                    },
+                    iconRes = LucideIconRes.AlertTriangle,
+                    accentColor = LanColors.AccentWarning
+                )
+            }
+
             if (peers.isEmpty()) {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),

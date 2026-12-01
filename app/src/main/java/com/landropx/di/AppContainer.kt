@@ -4,7 +4,7 @@ import android.content.Context
 import com.landropx.data.TransferCoordinator
 import com.landropx.data.TrustedDeviceRepository
 import com.landropx.platform.AdSlotProvider
-import com.landropx.platform.NoOpAdSlotProvider
+import com.landropx.platform.GuardedAdSlotProvider
 import com.landropx.platform.discovery.LocalDiscoveryManager
 import com.landropx.platform.network.LocalNetworkManager
 import com.landropx.platform.server.LaptopHttpServer
@@ -21,6 +21,7 @@ class AppContainer(appContext: Context) {
     val discoveryManager = LocalDiscoveryManager(appContext, networkManager)
     val tcpEngine = TcpTransferEngine(networkManager, storageManager, trustedRepository)
     val httpServer = LaptopHttpServer(appContext, networkManager, storageManager)
+    val adSlotProvider: AdSlotProvider = GuardedAdSlotProvider(networkManager)
 
     val transferCoordinator = TransferCoordinator(
         appContext = appContext,
@@ -29,8 +30,7 @@ class AppContainer(appContext: Context) {
         storageManager = storageManager,
         trustedRepo = trustedRepository,
         tcpEngine = tcpEngine,
-        httpServer = httpServer
+        httpServer = httpServer,
+        adSlotProvider = adSlotProvider
     )
-
-    val adSlotProvider: AdSlotProvider = NoOpAdSlotProvider()
 }

@@ -121,7 +121,8 @@ class TcpTransferEngine(
         try {
             networkManager.bindToLocalWifi(socket)
             socket.soTimeout = 30_000
-            socket.sendBufferSize = chunkSize * 2
+            socket.tcpNoDelay = true
+            socket.sendBufferSize = snap.socketBufferBytes
             socket.connect(InetSocketAddress(host, port), 8_000)
 
             val inp = BufferedInputStream(socket.getInputStream(), chunkSize)
@@ -324,7 +325,8 @@ class TcpTransferEngine(
 
         try {
             socket.soTimeout = 30_000
-            socket.receiveBufferSize = chunkSize * 2
+            socket.tcpNoDelay = true
+            socket.receiveBufferSize = snap.socketBufferBytes
             val inp = BufferedInputStream(socket.getInputStream(), chunkSize)
             val out = BufferedOutputStream(socket.getOutputStream(), chunkSize)
 

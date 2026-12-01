@@ -230,6 +230,12 @@ private fun HomeTopBar(
                     style = LanTypography.labelSmall,
                     color = LanColors.TextMuted
                 )
+            } else {
+                Text(
+                    text = "Enable Wi-Fi or Hotspot · Tap to refresh",
+                    style = LanTypography.labelSmall,
+                    color = LanColors.AccentWarning
+                )
             }
         }
     }

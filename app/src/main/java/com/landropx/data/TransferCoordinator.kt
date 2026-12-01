@@ -15,6 +15,7 @@ import com.landropx.engine.model.TransferFileType
 import com.landropx.engine.model.TransferSummary
 import com.landropx.engine.smarttext.SmartTextDetector
 import com.landropx.engine.trust.TrustedDeviceCodec
+import com.landropx.platform.AdSlotProvider
 import com.landropx.platform.discovery.DiscoveredEndpoint
 import com.landropx.platform.discovery.DiscoveryMode
 import com.landropx.platform.discovery.LocalDiscoveryManager
@@ -61,7 +62,8 @@ class TransferCoordinator(
     private val storageManager: StorageManager,
     private val trustedRepo: TrustedDeviceRepository,
     private val tcpEngine: TcpTransferEngine,
-    private val httpServer: LaptopHttpServer
+    private val httpServer: LaptopHttpServer,
+    private val adSlotProvider: AdSlotProvider
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -150,6 +152,7 @@ class TransferCoordinator(
         override fun onTransferFinished(summary: TransferSummary) {
             _isTransferring.value = false
             _lastSummary.value = summary
+            adSlotProvider.recordTransferCompleted(summary.wasPartial)
             _events.tryEmit(TransferEvent.NavigateToTransferComplete)
         }
 

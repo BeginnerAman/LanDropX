@@ -1,5 +1,8 @@
 package com.landropx.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +47,11 @@ fun ActiveTransferScreen(
     modifier: Modifier = Modifier
 ) {
     val percent = (state.progressFraction * 100f).roundToInt()
+    val animatedProgress by animateFloatAsState(
+        targetValue = state.progressFraction,
+        animationSpec = tween(durationMillis = 140, easing = LinearEasing),
+        label = "transfer_progress"
+    )
 
     Column(
         modifier = modifier
@@ -130,13 +139,15 @@ fun ActiveTransferScreen(
                         .clip(RoundedCornerShape(999.dp))
                         .background(LanColors.GlassSurface)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(state.progressFraction.coerceAtLeast(0.02f))
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(LanColors.AccentPrimary)
-                    )
+                    if (animatedProgress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(animatedProgress.coerceIn(0.01f, 1f))
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(LanColors.AccentPrimary)
+                        )
+                    }
                 }
 
                 Row(
