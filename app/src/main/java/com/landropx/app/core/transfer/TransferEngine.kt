@@ -53,6 +53,7 @@ class TransferEngine(
     private val socketRegistry: SocketRegistry,
     private val storageSpaceChecker: StorageSpaceChecker,
     private val fileTransfer: ZeroCopyFileTransfer = ZeroCopyFileTransfer(),
+    private val onRemoteTextReceived: ((text: String, senderName: String) -> Unit)? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
     private val _state = MutableStateFlow<TransferSessionState>(TransferSessionState.Idle)
@@ -135,6 +136,20 @@ class TransferEngine(
         val runtime = senderRuntime ?: return false
         if (newItems.isEmpty() || cancelTriggered.get()) return false
         return runtime.enqueueFiles(newItems)
+    }
+
+    /**
+     * Sends an offline Smart Text note over the active Phone-to-Phone TCP control channel
+     * (additive 0x50 TEXT_SYNC frame) without interrupting ongoing transfers.
+     */
+    fun sendTextOverActiveSession(text: String, senderName: String): Boolean {
+        val control = activeControlSocket.get() ?: return false
+        if (control.isClosed || cancelTriggered.get()) return false
+        if (text.toByteArray(Charsets.UTF_8).size > WireProtocol.MAX_TEXT_SYNC_BYTES) return false
+        scope.launch {
+            sendControlFrameSafe(control, ControlFrame.TextSync(text = text, senderName = senderName))
+        }
+        return true
     }
 
     /**
@@ -468,6 +483,10 @@ class TransferEngine(
                                     )
                                 }
                             }
+                        }
+
+                        is ControlFrame.TextSync -> {
+                            onRemoteTextReceived?.invoke(frame.text, frame.senderName)
                         }
 
                         else -> Unit
@@ -869,6 +888,9 @@ class TransferEngine(
                         }
 
                         is ControlFrame.SessionComplete -> break
+                        is ControlFrame.TextSync -> {
+                            onRemoteTextReceived?.invoke(frame.text, frame.senderName)
+                        }
                         else -> Unit
                     }
                 }

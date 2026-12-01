@@ -32,8 +32,12 @@ import com.landropx.app.ui.screens.home.HomeModalState
 import com.landropx.app.ui.screens.home.HomeScreen
 import com.landropx.app.ui.screens.home.HomeViewModel
 import com.landropx.app.ui.screens.home.TransferEntryRole
+import com.landropx.app.ui.screens.laptop.LaptopModeScreen
+import com.landropx.app.ui.screens.laptop.LaptopModeViewModel
 import com.landropx.app.ui.screens.picker.PayloadPickerScreen
 import com.landropx.app.ui.screens.picker.PayloadPickerViewModel
+import com.landropx.app.ui.screens.smarttext.SmartTextScreen
+import com.landropx.app.ui.screens.smarttext.SmartTextViewModel
 import com.landropx.app.ui.screens.transfer.ActiveTransferScreen
 import kotlinx.coroutines.launch
 
@@ -43,6 +47,8 @@ enum class AppScreenRoute {
     CONNECT,
     ACTIVE_TRANSFER,
     OUTCOME,
+    LAPTOP,
+    SMART_TEXT,
 }
 
 @Composable
@@ -59,6 +65,20 @@ fun LanDropXAppRoot(container: AppContainer) {
 
     val homeViewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(container.networkMonitor),
+    )
+    val laptopViewModel: LaptopModeViewModel = viewModel(
+        factory = LaptopModeViewModel.factory(
+            httpServer = container.localHttpServer,
+            networkStateFlow = container.networkMonitor.state,
+            uriPayloadResolver = container.fileUriResolver,
+        ),
+    )
+    val smartTextViewModel: SmartTextViewModel = viewModel(
+        factory = SmartTextViewModel.factory(
+            syncManager = container.smartTextSyncManager,
+            transferStateFlow = container.transferEngine.state,
+            laptopStateFlow = container.localHttpServer.state,
+        ),
     )
     val pickerViewModel: PayloadPickerViewModel = viewModel(
         factory = PayloadPickerViewModel.factory(
@@ -97,6 +117,8 @@ fun LanDropXAppRoot(container: AppContainer) {
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val pickerState by pickerViewModel.uiState.collectAsStateWithLifecycle()
     val connectState by connectViewModel.uiState.collectAsStateWithLifecycle()
+    val laptopState by laptopViewModel.uiState.collectAsStateWithLifecycle()
+    val smartTextState by smartTextViewModel.uiState.collectAsStateWithLifecycle()
     val transferState by container.transferEngine.state.collectAsStateWithLifecycle()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -181,6 +203,15 @@ fun LanDropXAppRoot(container: AppContainer) {
 
             AppScreenRoute.ACTIVE_TRANSFER -> container.transferEngine.cancelTransfer()
             AppScreenRoute.OUTCOME -> exitOutcomeToHome()
+            AppScreenRoute.LAPTOP -> {
+                if (laptopState.isScanningLaptopQr) {
+                    laptopViewModel.closeQrScanner()
+                } else {
+                    laptopViewModel.stopServer()
+                    currentRoute = AppScreenRoute.HOME
+                }
+            }
+            AppScreenRoute.SMART_TEXT -> currentRoute = AppScreenRoute.HOME
         }
     }
 
@@ -190,11 +221,16 @@ fun LanDropXAppRoot(container: AppContainer) {
             if (modal is HomeModalState.ReadyProceed) {
                 LaunchedEffect(modal) {
                     homeViewModel.onDismissModal()
-                    if (modal.role == TransferEntryRole.SEND) {
-                        currentRoute = AppScreenRoute.PICKER
-                    } else {
-                        connectViewModel.startSession(TransferRole.RECEIVER)
-                        currentRoute = AppScreenRoute.CONNECT
+                    when (modal.role) {
+                        TransferEntryRole.SEND -> currentRoute = AppScreenRoute.PICKER
+                        TransferEntryRole.RECEIVE -> {
+                            connectViewModel.startSession(TransferRole.RECEIVER)
+                            currentRoute = AppScreenRoute.CONNECT
+                        }
+                        TransferEntryRole.LAPTOP -> {
+                            laptopViewModel.ensureServerStarted()
+                            currentRoute = AppScreenRoute.LAPTOP
+                        }
                     }
                 }
             }
@@ -216,6 +252,15 @@ fun LanDropXAppRoot(container: AppContainer) {
                         homeViewModel.onReceiveTapped()
                     }
                 },
+                onLaptopClick = {
+                    if (homeState.networkState is LocalNetworkState.Ready) {
+                        laptopViewModel.ensureServerStarted()
+                        currentRoute = AppScreenRoute.LAPTOP
+                    } else {
+                        homeViewModel.onLaptopTapped()
+                    }
+                },
+                onSmartTextClick = { currentRoute = AppScreenRoute.SMART_TEXT },
                 onStatusPillClick = homeViewModel::onStatusPillTapped,
                 onDismissModal = homeViewModel::onDismissModal,
             )
@@ -291,6 +336,33 @@ fun LanDropXAppRoot(container: AppContainer) {
             sessionKey = "outcome-$outcomeSessionCounter",
             onRepeatActionClick = repeatFromOutcome,
             onDoneClick = exitOutcomeToHome,
+        )
+
+        AppScreenRoute.LAPTOP -> LaptopModeScreen(
+            state = laptopState,
+            iconCache = container.appIconCache,
+            onEnsureStarted = laptopViewModel::ensureServerStarted,
+            onStopAndBack = {
+                laptopViewModel.stopServer()
+                currentRoute = AppScreenRoute.HOME
+            },
+            onTogglePairing = laptopViewModel::togglePairingRequired,
+            onOpenScanner = laptopViewModel::openQrScanner,
+            onCloseScanner = laptopViewModel::closeQrScanner,
+            onQrScanned = laptopViewModel::onLaptopQrScanned,
+            onApprovePending = laptopViewModel::approvePendingBrowsers,
+            onAddSharedUris = laptopViewModel::addSharedUris,
+            onClearShared = laptopViewModel::clearSharedFiles,
+            onCancelActiveTransfer = laptopViewModel::cancelActiveHttpTransfer,
+            onFeedback = laptopViewModel::showFeedback,
+        )
+
+        AppScreenRoute.SMART_TEXT -> SmartTextScreen(
+            state = smartTextState,
+            onBack = { currentRoute = AppScreenRoute.HOME },
+            onTextChange = smartTextViewModel::updateComposerText,
+            onSendClick = smartTextViewModel::sendNote,
+            onShowNotice = smartTextViewModel::showTransientNotice,
         )
     }
 }

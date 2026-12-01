@@ -96,4 +96,45 @@
     <string name="notif_sending_title">Sending %1$d of %2$d files</string>
     <string name="notif_receiving_title">Receiving %1$d of %2$d files</string>
     <string name="notif_preparing">Preparing local Wi-Fi transfer…</string>
+
+    <string name="home_laptop_pill">Laptop</string>
+    <string name="home_smart_text_title">Smart Text</string>
+    <string name="home_smart_text_subtitle">Quick notes, links &amp; OTPs</string>
+
+    <string name="laptop_title">Laptop Mode</string>
+    <string name="laptop_status_running">Browser Server Ready</string>
+    <string name="laptop_status_stopped">Starting LAN Server…</string>
+    <string name="laptop_open_browser_hint">Open this local address in any browser on the same Wi-Fi or hotspot:</string>
+    <string name="laptop_copy_url">Copy URL</string>
+    <string name="laptop_scan_qr">Scan Laptop QR</string>
+    <string name="laptop_qr_hint">When QR approval is enabled, point your phone camera at the QR displayed on the laptop browser screen.</string>
+    <string name="laptop_require_pairing">Require QR Approval</string>
+    <string name="laptop_pending_browsers">%1$d browser waiting for approval</string>
+    <string name="laptop_allow_browser">Allow</string>
+    <string name="laptop_uploading_label">Receiving from Laptop</string>
+    <string name="laptop_downloading_label">Sending to Laptop</string>
+    <string name="laptop_shared_files_title">Files Shared to Laptop</string>
+    <string name="laptop_add_files">Add Files</string>
+    <string name="laptop_clear_files">Clear</string>
+    <string name="laptop_no_shared_files">Tap Add Files to let your laptop download from this phone.</string>
+    <string name="laptop_received_title">Received from Laptop</string>
+    <string name="laptop_qr_approved_feedback">Browser session paired and approved.</string>
+    <string name="laptop_qr_invalid_feedback">Not a valid LanDropX laptop pairing QR.</string>
+    <string name="laptop_qr_scan_title">Scan QR on Laptop Screen</string>
+    <string name="laptop_qr_scan_subtitle">Point your phone rear camera at the QR code shown inside your laptop browser.</string>
+
+    <string name="smart_text_title">Smart Text</string>
+    <string name="smart_text_input_hint">Type or paste OTPs, phone numbers, links, or notes…</string>
+    <string name="smart_text_byte_counter">%1$s / 16 KB</string>
+    <string name="smart_text_send">Send / Sync</string>
+    <string name="smart_text_too_large">Note exceeds the 16 KB local sync limit.</string>
+    <string name="smart_text_empty">Synced notes appear here. Plain text stays clean with zero extra chips.</string>
+    <string name="smart_text_peer_connected">Peer TCP connected · notes sync automatically</string>
+    <string name="smart_text_laptop_active">Laptop Mode active · synced with /api/text</string>
+    <string name="smart_text_local_ready">Offline ready · connects via Transfer or Laptop Mode</string>
+    <string name="smart_text_action_copy_otp">Copy OTP: %1$s</string>
+    <string name="smart_text_action_call">Call %1$s</string>
+    <string name="smart_text_action_open_link">Open Link</string>
+    <string name="smart_text_no_dialer">No dialer app available on this device.</string>
+    <string name="smart_text_no_browser">No browser app available to open this link.</string>
 </resources>

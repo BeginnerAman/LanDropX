@@ -89,6 +89,11 @@ sealed interface ControlFrame {
         val completedCount: Int,
         val totalBytes: Long,
     ) : ControlFrame
+
+    data class TextSync(
+        val text: String,
+        val senderName: String,
+    ) : ControlFrame
 }
 
 data class DataFileHeader(
@@ -118,6 +123,8 @@ object WireProtocol {
     private const val TYPE_TRANSFER_RESUME: Byte = 0x41
     private const val TYPE_TRANSFER_CANCEL: Byte = 0x42
     private const val TYPE_SESSION_COMPLETE: Byte = 0x43
+    private const val TYPE_TEXT_SYNC: Byte = 0x50
+    const val MAX_TEXT_SYNC_BYTES: Int = 16 * 1024
 
     const val STREAM_EOF_FILE_ID: Int = -1
     const val DATA_FILE_MAGIC: Int = 0x4C445832 // "LDX2"
@@ -213,6 +220,17 @@ object WireProtocol {
                 type = TYPE_SESSION_COMPLETE
                 dataOut.writeInt(frame.completedCount)
                 dataOut.writeLong(frame.totalBytes)
+            }
+
+            is ControlFrame.TextSync -> {
+                type = TYPE_TEXT_SYNC
+                val textBytes = frame.text.toByteArray(Charsets.UTF_8)
+                require(textBytes.size <= MAX_TEXT_SYNC_BYTES) {
+                    "TextSync payload exceeds 16 KB limit: ${textBytes.size}"
+                }
+                dataOut.writeUTF(frame.senderName.take(120))
+                dataOut.writeInt(textBytes.size)
+                dataOut.write(textBytes)
             }
         }
 
@@ -310,6 +328,20 @@ object WireProtocol {
                 completedCount = bodyIn.readInt(),
                 totalBytes = bodyIn.readLong(),
             )
+
+            TYPE_TEXT_SYNC -> {
+                val senderName = bodyIn.readUTF()
+                val textLen = bodyIn.readInt()
+                if (textLen < 0 || textLen > MAX_TEXT_SYNC_BYTES) {
+                    throw IOException("Invalid TextSync payload length: $textLen")
+                }
+                val textBytes = ByteArray(textLen)
+                bodyIn.readFully(textBytes)
+                ControlFrame.TextSync(
+                    text = String(textBytes, Charsets.UTF_8),
+                    senderName = senderName,
+                )
+            }
 
             else -> throw IOException("Unsupported control frame type: $type")
         }

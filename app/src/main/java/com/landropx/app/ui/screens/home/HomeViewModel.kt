@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 enum class TransferEntryRole {
     SEND,
     RECEIVE,
+    LAPTOP,
 }
 
 sealed interface HomeModalState {
@@ -52,6 +53,8 @@ class HomeViewModel(
     fun onSendTapped() = handleActionTap(TransferEntryRole.SEND)
 
     fun onReceiveTapped() = handleActionTap(TransferEntryRole.RECEIVE)
+
+    fun onLaptopTapped() = handleActionTap(TransferEntryRole.LAPTOP)
 
     fun onStatusPillTapped() {
         when (networkStateFlow.value) {

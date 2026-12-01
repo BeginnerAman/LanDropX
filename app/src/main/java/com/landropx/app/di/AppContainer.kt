@@ -2,11 +2,14 @@ package com.landropx.app.di
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import com.landropx.app.core.common.DefaultDispatcherProvider
 import com.landropx.app.core.common.DispatcherProvider
+import com.landropx.app.core.http.LocalHttpServer
 import com.landropx.app.core.network.LocalNetworkMonitor
 import com.landropx.app.core.network.LocalNetworkResolver
 import com.landropx.app.core.protocol.HandshakeCoordinator
+import com.landropx.app.core.smarttext.SmartTextSyncManager
 import com.landropx.app.core.storage.AndroidStorageSpaceProvider
 import com.landropx.app.core.storage.AndroidTargetFileFactory
 import com.landropx.app.core.storage.AppIconLruCache
@@ -58,12 +61,35 @@ class AppContainer(context: Context) {
         AndroidStorageSpaceProvider(appContext),
     )
 
+    val smartTextSyncManager: SmartTextSyncManager = SmartTextSyncManager()
+
     val socketRegistry: SocketRegistry = SocketRegistry()
     val handshakeCoordinator: HandshakeCoordinator = HandshakeCoordinator(socketRegistry)
     val transferEngine: TransferEngine = TransferEngine(
         dispatchers = dispatchers,
         socketRegistry = socketRegistry,
         storageSpaceChecker = storageSpaceChecker,
+        onRemoteTextReceived = { text, senderName ->
+            smartTextSyncManager.onRemoteTextReceived(text, senderName)
+        },
+    ).also { engine ->
+        val localDeviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "LanDropX Phone"
+        smartTextSyncManager.attachTcpSender { text ->
+            engine.sendTextOverActiveSession(text, localDeviceName)
+        }
+    }
+
+    val localHttpServer: LocalHttpServer = LocalHttpServer(
+        dispatchers = dispatchers,
+        deviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: "LanDropX",
+        webUiHtmlProvider = {
+            runCatching {
+                appContext.assets.open("web/index.html").use { it.readBytes() }
+            }.getOrDefault("<html><body>LanDropX Web UI Missing</body></html>".toByteArray())
+        },
+        targetFactory = targetFileFactory,
+        sourceOpener = fileUriResolver::openSourceHandle,
+        smartTextManager = smartTextSyncManager,
     )
 
     val adSlotController: AdSlotController = AdMobAdSlotController(appContext)

@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>LanDropX — Laptop Mode</title>
+<style>
+  :root {
+    --bg: #0B0F17;
+    --surface: rgba(18, 24, 38, 0.86);
+    --elevated: rgba(24, 34, 53, 0.92);
+    --border: rgba(255, 255, 255, 0.12);
+    --accent: #38BDF8;
+    --accent-dim: rgba(56, 189, 248, 0.16);
+    --ok: #34D399;
+    --ok-dim: rgba(52, 211, 153, 0.16);
+    --danger: #FB7185;
+    --danger-dim: rgba(251, 113, 133, 0.16);
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at top left, rgba(56,189,248,0.14), transparent 46%),
+                radial-gradient(circle at bottom right, rgba(52,211,153,0.10), transparent 46%),
+                var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 20px 16px 40px;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 16px; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: -0.02em; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 999px;
+    background: var(--ok-dim); border: 1px solid rgba(52,211,153,0.35);
+    color: var(--ok); font-size: 13px; font-weight: 600;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 20px;
+  }
+  .card-title {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 16px; font-weight: 700; margin: 0 0 12px;
+  }
+  .dropzone {
+    border: 1.5px dashed rgba(56,189,248,0.45);
+    background: rgba(11, 15, 23, 0.55);
+    border-radius: 16px; padding: 26px 16px;
+    text-align: center; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .dropzone.drag { border-color: var(--accent); background: var(--accent-dim); }
+  .dropzone p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border: 0; border-radius: 12px; padding: 10px 16px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    background: var(--accent); color: #0B0F17; text-decoration: none;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-danger {
+    background: var(--danger-dim); color: var(--danger);
+    border: 1px solid rgba(251,113,133,0.45);
+  }
+  .btn-ghost {
+    background: var(--elevated); color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .progress-box { margin-top: 14px; display: none; background: rgba(11,15,23,0.7); border-radius: 14px; padding: 14px; border: 1px solid var(--border); }
+  .progress-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; margin-bottom: 8px; }
+  .bar-track { height: 8px; border-radius: 999px; background: #070A10; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.08s linear; }
+  .list { display: grid; gap: 8px; max-height: 300px; overflow-y: auto; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: rgba(11,15,23,0.62); border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px 12px;
+  }
+  .row-meta { min-width: 0; flex: 1; }
+  .row-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  textarea {
+    width: 100%; min-height: 92px; resize: vertical;
+    background: rgba(11,15,23,0.75); color: var(--text);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px; font: inherit; font-size: 14px;
+  }
+  textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  .row-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; gap: 10px; flex-wrap: wrap; }
+  .entity-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+    border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--accent-dim); border: 1px solid rgba(56,189,248,0.35);
+    color: var(--accent); text-decoration: none; cursor: pointer;
+  }
+  .qr-gate {
+    display: none; text-align: center; padding: 28px 20px;
+    background: var(--elevated); border: 1px solid rgba(56,189,248,0.35);
+    border-radius: 20px;
+  }
+  .qr-box {
+    display: inline-block; background: #FFFFFF; padding: 14px; border-radius: 16px; margin: 14px 0;
+  }
+  .token-pill {
+    display: inline-block; padding: 6px 12px; border-radius: 999px;
+    background: rgba(11,15,23,0.75); border: 1px solid var(--border);
+    font-size: 13px; color: var(--accent); letter-spacing: 0.08em;
+  }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></svg>
+      <span>LanDropX</span>
+      <span id="deviceLabel" class="muted"></span>
+    </div>
+    <div id="statusPill" class="pill">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/></svg>
+      <span id="statusText">LAN Connected</span>
+    </div>
+  </div>
+
+  <div id="qrGate" class="qr-gate">
+    <h2 style="margin:0 0 6px;font-size:18px;">Pair This Browser with Your Phone</h2>
+    <p class="muted" style="margin:0;">Open <strong>LanDropX &rarr; Laptop Mode &rarr; Scan Laptop QR</strong> on your phone and scan this screen.</p>
+    <div id="qrHolder" class="qr-box"></div><br />
+    <span id="pairTokenLabel" class="token-pill tnum"></span>
+  </div>
+
+  <div id="workspace" class="grid">
+    <section class="card">
+      <h2 class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+        <span>Send to Phone</span>
+      </h2>
+      <div id="dropzone" class="dropzone">
+        <input id="fileInput" type="file" multiple class="hidden" />
+        <button type="button" class="btn" onclick="document.getElementById('fileInput').click()">Choose Files</button>
+        <p>or drag &amp; drop files anywhere here (zero RAM limit, streams straight to storage)</p>
+      </div>
+      <div id="uploadBox" class="progress-box">
+        <div class="progress-row">
+          <span id="uploadName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Uploading…</span>
+          <span id="uploadPct" class="tnum">0%</span>
+        </div>
+        <div class="bar-track"><div id="uploadBar" class="bar-fill"></div></div>
+        <div class="row-actions">
+          <span id="uploadStats" class="muted tnum">0 B</span>
+          <button type="button" id="cancelUploadBtn" class="btn btn-danger" style="padding:6px 12px;font-size:12px;">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+        <span>Receive from Phone</span>
+      </h2>
+      <div id="filesList" class="list">
+        <div class="muted">No files shared from phone yet. Use Add Files in Laptop Mode on your phone.</div>
+      </div>
+    </section>
+  </div>
+
+  <section id="textSection" class="card">
+    <h2 class="card-title">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg>
+      <span>Smart Text</span>
+    </h2>
+    <textarea id="smartInput" maxlength="16000" placeholder="Type or paste quick notes, links, or OTPs (&le; 16 KB)…"></textarea>
+    <div class="row-actions">
+      <span id="textMeta" class="muted tnum">Ready</span>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="copyNoteBtn" class="btn btn-ghost" style="padding:8px 12px;font-size:13px;">Copy</button>
+        <button type="button" id="sendTextBtn" class="btn" style="padding:8px 14px;font-size:13px;">Send to Phone</button>
+      </div>
+    </div>
+    <div id="entityPills" class="entity-row"></div>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  let authToken = localStorage.getItem("ldx_pair_token") || "";
+  let activeXhr = null;
+  let challengeIssued = false;
+  let lastSyncedTextId = "";
+
+  // Pure offline ISO-18004 QR v3-L encoder (29x29, <=53 UTF-8 bytes) with zero CDN scripts.
+  function makeQrSvg(text) {
+    const bytes = new TextEncoder().encode(text);
+    const verSize = 29, totalData = 55, totalEc = 15;
+    if (bytes.length > totalData - 2) return "<div style='color:#111;padding:12px;'>Token: " + esc(text) + "</div>";
+    const bits = [];
+    function pushBits(val, len) { for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); }
+    pushBits(0b0100, 4);
+    pushBits(bytes.length, 8);
+    for (const b of bytes) pushBits(b, 8);
+    pushBits(0, Math.min(4, totalData * 8 - bits.length));
+    while (bits.length % 8 !== 0) bits.push(0);
+    const pad = [0xEC, 0x11];
+    for (let i = 0; bits.length < totalData * 8; i++) pushBits(pad[i & 1], 8);
+    const data = new Uint8Array(totalData);
+    for (let i = 0; i < totalData; i++) {
+      let v = 0; for (let b = 0; b < 8; b++) v = (v << 1) | bits[i * 8 + b];
+      data[i] = v;
+    }
+
+    // GF(256) poly 0x11D Reed-Solomon EC codewords
+    const exp = new Uint8Array(512), log = new Uint8Array(256);
+    for (let i = 0, x = 1; i < 255; i++) { exp[i] = x; log[x] = i; x <<= 1; if (x & 256) x ^= 0x11D; }
+    for (let i = 255; i < 512; i++) exp[i] = exp[i - 255];
+    function gfMul(a, b) { return (a === 0 || b === 0) ? 0 : exp[log[a] + log[b]]; }
+    let gen = [1];
+    for (let i = 0; i < totalEc; i++) {
+      const next = new Array(gen.length + 1).fill(0);
+      const r = exp[i];
+      for (let j = 0; j < gen.length; j++) { next[j] ^= gen[j]; next[j + 1] ^= gfMul(gen[j], r); }
+      gen = next;
+    }
+    const ecc = new Uint8Array(totalEc);
+    const msg = new Uint8Array(totalData + totalEc);
+    msg.set(data);
+    for (let i = 0; i < totalData; i++) {
+      const coef = msg[i];
+      if (coef !== 0) for (let j = 1; j < gen.length; j++) msg[i + j] ^= gfMul(gen[j], coef);
+    }
+    ecc.set(msg.subarray(totalData));
+    const allCw = new Uint8Array(totalData + totalEc);
+    allCw.set(data); allCw.set(ecc, totalData);
+
+    const mod = Array.from({length: verSize}, () => new Int8Array(verSize));
+    const fn = Array.from({length: verSize}, () => new Uint8Array(verSize));
+    function setFn(r, c, v) { if (r>=0&&r<verSize&&c>=0&&c<verSize){ mod[r][c]=v?1:0; fn[r][c]=1; } }
+    function drawFinder(r0, c0) {
+      for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+        const inside = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        const on = inside && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+        setFn(r0 + dr, c0 + dc, on);
+      }
+    }
+    drawFinder(0, 0); drawFinder(0, verSize - 7); drawFinder(verSize - 7, 0);
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+      setFn(22 + dr, 22 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+    }
+    for (let i = 8; i < verSize - 8; i++) { setFn(6, i, (i & 1) === 0); setFn(i, 6, (i & 1) === 0); }
+    setFn(verSize - 8, 8, true);
+    for (let i = 0; i < 9; i++) { if (i !== 6) { fn[8][i] = 1; fn[i][8] = 1; } }
+    for (let i = 0; i < 8; i++) { fn[8][verSize - 1 - i] = 1; fn[verSize - 1 - i][8] = 1; }
+
+    let bitIdx = 0;
+    let dir = -1;
+    for (let col = verSize - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < verSize; step++) {
+        const r = dir < 0 ? verSize - 1 - step : step;
+        for (let dc = 0; dc < 2; dc++) {
+          const c = col - dc;
+          if (fn[r][c]) continue;
+          const b = bitIdx < allCw.length * 8 ? (allCw[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1 : 0;
+          bitIdx++;
+          mod[r][c] = b;
+        }
+      }
+      dir = -dir;
+    }
+
+    const maskId = 0;
+    for (let r = 0; r < verSize; r++) for (let c = 0; c < verSize; c++) {
+      if (!fn[r][c] && ((r + c) % 2 === 0)) mod[r][c] ^= 1;
+    }
+    // Format string for ECL=L(01) + mask 0(000) -> 0x77C4
+    const fmtVal = (1 << 3) | maskId;
+    let rem = fmtVal << 10;
+    for (let i = 14; i >= 10; i--) if ((rem >> i) & 1) rem ^= 0x537 << (i - 10);
+    const fmtBits = ((fmtVal << 10) | rem) ^ 0x5412;
+    for (let i = 0; i < 15; i++) {
+      const bit = (fmtBits >> i) & 1;
+      if (i < 6) mod[i][8] = bit; else if (i < 8) mod[i + 1][8] = bit; else mod[verSize - 15 + i][8] = bit;
+      if (i < 8) mod[8][verSize - 1 - i] = bit; else if (i < 9) mod[8][15 - i] = bit; else mod[8][14 - i] = bit;
+    }
+
+    const px = 6, qz = 2, sz = (verSize + qz * 2) * px;
+    let path = "";
+    for (let r = 0; r < verSize; r++) for (let c = 0; c < verSize; c++) {
+      if (mod[r][c]) path += "M" + ((c + qz) * px) + "," + ((r + qz) * px) + "h" + px + "v" + px + "h-" + px + "z";
+    }
+    return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 ' + sz + ' ' + sz + '"><rect width="100%" height="100%" fill="#fff"/><path d="' + path + '" fill="#0B0F17"/></svg>';
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+  function fmtBytes(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+    return (n / 1073741824).toFixed(2) + " GB";
+  }
+  function authHeaders(extra) {
+    const h = Object.assign({}, extra || {});
+    if (authToken) h["X-LanDropX-Token"] = authToken;
+    return h;
+  }
+
+  async function requestPairingChallenge() {
+    if (challengeIssued) return;
+    challengeIssued = true;
+    try {
+      const r = await fetch("/api/pair/challenge", { method: "POST" });
+      const j = await r.json();
+      authToken = j.token;
+      localStorage.setItem("ldx_pair_token", authToken);
+      document.getElementById("qrHolder").innerHTML = makeQrSvg(j.qrUri);
+      document.getElementById("pairTokenLabel").textContent = "CODE: " + j.token;
+    } catch (_) { challengeIssued = false; }
+  }
+
+  async function pollState() {
+    try {
+      const url = authToken ? ("/api/info?token=" + encodeURIComponent(authToken)) : "/api/info";
+      const res = await fetch(url);
+      const info = await res.json();
+      document.getElementById("deviceLabel").textContent = "· " + info.deviceName;
+      const gated = info.pairingRequired && !info.tokenApproved;
+      document.getElementById("qrGate").style.display = gated ? "block" : "none";
+      document.getElementById("workspace").classList.toggle("hidden", gated);
+      document.getElementById("textSection").classList.toggle("hidden", gated);
+      if (gated) {
+        await requestPairingChallenge();
+        if (authToken) {
+          const stRes = await fetch("/api/pair/status?token=" + encodeURIComponent(authToken));
+          const st = await stRes.json();
+          if (st.approved) { pollState(); return; }
+        }
+        return;
+      }
+      renderSmartText(info.latestText);
+      const fRes = await fetch("/api/files", { headers: authHeaders() });
+      if (fRes.ok) {
+        const fJson = await fRes.json();
+        renderFiles(fJson.files || []);
+      }
+      document.getElementById("statusText").textContent = "Connected to " + info.deviceName;
+    } catch (_) {
+      document.getElementById("statusText").textContent = "Reconnecting…";
+    }
+  }
+
+  function renderFiles(files) {
+    const listEl = document.getElementById("filesList");
+    if (!files.length) {
+      listEl.innerHTML = '<div class="muted">No files shared from phone yet. Use Add Files in Laptop Mode on your phone.</div>';
+      return;
+    }
+    listEl.innerHTML = files.map(f => {
+      const dlUrl = "/api/download/" + encodeURIComponent(f.id) + (authToken ? ("?token=" + encodeURIComponent(authToken)) : "");
+      return '<div class="row">' +
+        '<div class="row-meta"><div class="row-name">' + esc(f.name) + '</div>' +
+        '<div class="row-sub tnum">' + esc(f.formattedSize) + ' · ' + esc(f.category) + '</div></div>' +
+        '<a class="btn" style="padding:7px 12px;font-size:12px;" href="' + dlUrl + '" download="' + esc(f.name) + '">Download</a>' +
+      '</div>';
+    }).join("");
+  }
+
+  function renderSmartText(latest) {
+    if (!latest) return;
+    if (latest.id && latest.id !== lastSyncedTextId && document.activeElement !== document.getElementById("smartInput")) {
+      lastSyncedTextId = latest.id;
+      document.getElementById("smartInput").value = latest.text || "";
+      document.getElementById("textMeta").textContent = latest.sourceLabel ? ("Synced from " + latest.sourceLabel) : "Synced";
+    }
+    const pillsEl = document.getElementById("entityPills");
+    const entities = latest.entities || [];
+    if (!entities.length) { pillsEl.innerHTML = ""; return; }
+    pillsEl.innerHTML = entities.map(e => {
+      if (e.type === "URL") {
+        return '<a class="chip" href="' + esc(e.value) + '" target="_blank" rel="noopener">Open Link</a>';
+      }
+      if (e.type === "OTP") {
+        return '<button type="button" class="chip" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + esc(e.value) + '\')">Copy OTP: ' + esc(e.value) + '</button>';
+      }
+      return '<a class="chip" href="' + esc(e.value) + '">' + esc(e.label) + '</a>';
+    }).join("");
+  }
+
+  function uploadFileList(fileList) {
+    if (!fileList || !fileList.length) return;
+    const files = Array.from(fileList);
+    let idx = 0;
+    function next() {
+      if (idx >= files.length) {
+        document.getElementById("uploadBox").style.display = "none";
+        activeXhr = null;
+        return;
+      }
+      const file = files[idx++];
+      const box = document.getElementById("uploadBox");
+      box.style.display = "block";
+      document.getElementById("uploadName").textContent = file.name + " (" + idx + "/" + files.length + ")";
+      document.getElementById("uploadBar").style.width = "0%";
+      document.getElementById("uploadPct").textContent = "0%";
+      document.getElementById("uploadStats").textContent = "0 B / " + fmtBytes(file.size);
+
+      const xhr = new XMLHttpRequest();
+      activeXhr = xhr;
+      const started = performance.now();
+      xhr.open("POST", "/api/upload?size=" + file.size);
+      if (authToken) xhr.setRequestHeader("X-LanDropX-Token", authToken);
+      xhr.upload.onprogress = function(ev) {
+        if (!ev.lengthComputable) return;
+        const pct = Math.min(100, Math.round((ev.loaded * 100) / Math.max(1, ev.total)));
+        const sec = Math.max(0.05, (performance.now() - started) / 1000);
+        const speed = fmtBytes(ev.loaded / sec) + "/s";
+        document.getElementById("uploadBar").style.width = pct + "%";
+        document.getElementById("uploadPct").textContent = pct + "%";
+        document.getElementById("uploadStats").textContent = fmtBytes(ev.loaded) + " / " + fmtBytes(ev.total) + " · " + speed;
+      };
+      xhr.onload = function() { if (xhr.status >= 200 && xhr.status < 300) next(); else { box.style.display = "none"; activeXhr = null; } };
+      xhr.onerror = xhr.onabort = function() { box.style.display = "none"; activeXhr = null; };
+      const fd = new FormData();
+      fd.append("file", file, file.name);
+      xhr.send(fd);
+    }
+    next();
+  }
+
+  document.getElementById("fileInput").addEventListener("change", e => { uploadFileList(e.target.files); e.target.value = ""; });
+  const dz = document.getElementById("dropzone");
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("drag"); uploadFileList(e.dataTransfer.files); });
+  document.getElementById("cancelUploadBtn").addEventListener("click", () => {
+    if (activeXhr) activeXhr.abort();
+    fetch("/api/cancel", { method: "POST", headers: authHeaders() }).catch(() => {});
+  });
+  document.getElementById("copyNoteBtn").addEventListener("click", () => {
+    const val = document.getElementById("smartInput").value;
+    if (val && navigator.clipboard) navigator.clipboard.writeText(val);
+  });
+  document.getElementById("sendTextBtn").addEventListener("click", async () => {
+    const text = document.getElementById("smartInput").value;
+    const res = await fetch("/api/text", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ text })
+    });
+    if (res.ok) {
+      const latest = await res.json();
+      lastSyncedTextId = latest.id;
+      document.getElementById("textMeta").textContent = "Sent to Phone";
+      renderSmartText(latest);
+    } else {
+      document.getElementById("textMeta").textContent = res.status === 413 ? "Exceeds 16 KB limit" : "Enter text to sync";
+    }
+  });
+
+  pollState();
+  setInterval(pollState, 1200);
+})();
+</script>
+</body>
+</html>
