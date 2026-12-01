@@ -320,6 +320,98 @@ class TransferEnginePhase3Test {
         assertArrayEquals(bytes4, File(destDir, "added_live.bin").readBytes())
     }
 
+    @Test
+    fun `selectPrimaryDisplayItem tracks remaining active file instead of finished 100 percent file`() {
+        val activeLarge = TransferQueueItemState(
+            fileId = 1,
+            name = "1000354760.mp4",
+            sizeBytes = 617_100_000L,
+            category = PayloadCategory.VIDEO,
+            status = QueueItemStatus.ACTIVE,
+            bytesTransferred = 259_000_000L,
+        )
+        val doneSmall = TransferQueueItemState(
+            fileId = 2,
+            name = "1000357433.mp4",
+            sizeBytes = 142_100_000L,
+            category = PayloadCategory.VIDEO,
+            status = QueueItemStatus.COMPLETED,
+            bytesTransferred = 142_100_000L,
+        )
+
+        val pickedWhenSecondFinished = TransferEngine.selectPrimaryDisplayItem(listOf(activeLarge, doneSmall))
+        assertEquals("1000354760.mp4", pickedWhenSecondFinished?.name)
+        assertEquals(259_000_000L, pickedWhenSecondFinished?.bytesTransferred)
+
+        val doneFirst = doneSmall.copy(fileId = 1)
+        val activeSecond = activeLarge.copy(fileId = 2, bytesTransferred = 12_000_000L)
+        val pickedWhenFirstFinished = TransferEngine.selectPrimaryDisplayItem(listOf(doneFirst, activeSecond))
+        assertEquals("1000354760.mp4", pickedWhenFirstFinished?.name)
+        assertEquals(12_000_000L, pickedWhenFirstFinished?.bytesTransferred)
+    }
+
+    @Test
+    fun `two-stream parallel transfer keeps per-file progress below 100 percent on remaining active file`() = runBlocking {
+        val destDir = tempFolder.newFolder("dest_parallel_progress")
+        val largeBytes = ByteArray(400_000) { 7 }
+        val smallBytes = ByteArray(32_000) { 9 }
+
+        val largeItem = OutgoingPayloadItem("1", "large.mp4", largeBytes.size.toLong(), "video/mp4", PayloadCategory.VIDEO, "mem://large")
+        val smallItem = OutgoingPayloadItem("2", "small.mp4", smallBytes.size.toLong(), "video/mp4", PayloadCategory.VIDEO, "mem://small")
+        val dataMap = mapOf("1" to largeBytes, "2" to smallBytes)
+
+        val senderRegistry = SocketRegistry()
+        val receiverRegistry = SocketRegistry()
+        val (senderSession, receiverSession) = createPairedLoopbackSessions(senderRegistry, receiverRegistry, streams = 2)
+
+        val senderEngine = TransferEngine(testDispatchers, senderRegistry, ampleStorageChecker)
+        val receiverEngine = TransferEngine(testDispatchers, receiverRegistry, ampleStorageChecker)
+
+        receiverEngine.startReceiveSession(receiverSession, simpleTargetFactory(destDir))
+        senderEngine.startSendSession(senderSession, listOf(largeItem, smallItem)) { item ->
+            val payload = dataMap.getValue(item.id)
+            object : SourceFileHandle {
+                override val sizeBytes: Long = payload.size.toLong()
+                override fun openChannel(): FileChannel? = null
+                override fun openFallbackStream(): InputStream = object : InputStream() {
+                    private var offset = 0
+                    override fun read(): Int = if (offset >= payload.size) -1 else payload[offset++].toInt() and 0xFF
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        if (offset >= payload.size) return -1
+                        if (item.id == "1" && offset > 0) {
+                            Thread.sleep(12)
+                        }
+                        val count = minOf(len, payload.size - offset, 32_768)
+                        System.arraycopy(payload, offset, b, off, count)
+                        offset += count
+                        return count
+                    }
+                }
+
+                override fun close() = Unit
+            }
+        }
+
+        val snapshotAfterSmallDone = withTimeout(10_000) {
+            senderEngine.state.first { state ->
+                state is TransferSessionState.Transferring &&
+                    state.queueItems.any { it.name == "small.mp4" && it.status == QueueItemStatus.COMPLETED } &&
+                    state.queueItems.any { it.name == "large.mp4" && it.status == QueueItemStatus.ACTIVE }
+            }
+        } as TransferSessionState.Transferring
+
+        assertEquals("large.mp4", snapshotAfterSmallDone.currentFileName)
+        assertTrue(
+            "Expected active file progress < totalBytes, was ${snapshotAfterSmallDone.currentFileBytesTransferred}/${snapshotAfterSmallDone.currentFileTotalBytes}",
+            snapshotAfterSmallDone.currentFileBytesTransferred < snapshotAfterSmallDone.currentFileTotalBytes,
+        )
+
+        val receiverDone = withTimeout(15_000) {
+            receiverEngine.state.first { it is TransferSessionState.Completed || it is TransferSessionState.Failed }
+        } as TransferSessionState.Completed
+        assertEquals(2, receiverDone.completedFiles)
+    }
+
     private fun createPairedLoopbackSessions(
         senderRegistry: SocketRegistry,
         receiverRegistry: SocketRegistry,

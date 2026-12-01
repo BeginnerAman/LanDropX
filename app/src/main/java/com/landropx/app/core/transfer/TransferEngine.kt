@@ -270,12 +270,6 @@ class TransferEngine(
         val sessionTransferredBytes = AtomicLong(0L)
         val lastActiveMode = AtomicReference<TransferPathMode?>(null)
         val inlineAlert = AtomicReference<String?>(null)
-        val activeFileName = AtomicReference(initialEntries.firstOrNull()?.second?.name ?: "")
-        val activeFileCategory = AtomicReference(
-            initialEntries.firstOrNull()?.second?.category ?: com.landropx.app.core.storage.PayloadCategory.OTHER,
-        )
-        val activeFileBytes = AtomicLong(0L)
-        val activeFileTotal = AtomicLong(initialEntries.firstOrNull()?.second?.sizeBytes ?: 0L)
         val completedOrDoneCount = AtomicInteger(0)
 
         synchronized(queueLock) {
@@ -336,6 +330,7 @@ class TransferEngine(
             val (snapshot, totalCount) = synchronized(queueLock) {
                 queueItems.toList() to queueItems.size
             }
+            val primaryItem = selectPrimaryDisplayItem(snapshot)
             val currentIdx = (completedOrDoneCount.get() + 1).coerceAtMost(totalCount.coerceAtLeast(1))
 
             _state.value = TransferSessionState.Transferring(
@@ -343,10 +338,10 @@ class TransferEngine(
                 peerName = session.peerDeviceName,
                 currentIndex = currentIdx,
                 totalFiles = totalCount,
-                currentFileName = activeFileName.get(),
-                currentFileCategory = activeFileCategory.get(),
-                currentFileBytesTransferred = activeFileBytes.get(),
-                currentFileTotalBytes = activeFileTotal.get(),
+                currentFileName = primaryItem?.name.orEmpty(),
+                currentFileCategory = primaryItem?.category ?: com.landropx.app.core.storage.PayloadCategory.OTHER,
+                currentFileBytesTransferred = primaryItem?.bytesTransferred ?: 0L,
+                currentFileTotalBytes = primaryItem?.sizeBytes ?: 0L,
                 totalBytesTransferred = totalDone,
                 totalBatchBytes = batchTotal,
                 speedBytesPerSec = if (isPaused.value) 0L else speed,
@@ -501,11 +496,13 @@ class TransferEngine(
                         }
 
                         activeStreamByFileId[fileId] = channel
-                        activeFileName.set(task.item.name)
-                        activeFileCategory.set(task.item.category)
-                        activeFileBytes.set(task.resumeOffset)
-                        activeFileTotal.set(task.item.sizeBytes)
-                        updateQueueItem(fileId) { it.copy(status = QueueItemStatus.ACTIVE) }
+                        var perFileSentBytes = task.resumeOffset
+                        updateQueueItem(fileId) {
+                            it.copy(
+                                status = QueueItemStatus.ACTIVE,
+                                bytesTransferred = perFileSentBytes,
+                            )
+                        }
                         emitProgress(true)
 
                         val remainingPayload = (task.item.sizeBytes - task.resumeOffset).coerceAtLeast(0L)
@@ -533,8 +530,8 @@ class TransferEngine(
                                     onModeSelected = { mode -> lastActiveMode.set(mode) },
                                     onBytesSent = { delta ->
                                         sessionTransferredBytes.addAndGet(delta)
-                                        val nowFileBytes = activeFileBytes.addAndGet(delta)
-                                        updateQueueItem(fileId) { it.copy(bytesTransferred = nowFileBytes) }
+                                        perFileSentBytes = (perFileSentBytes + delta).coerceAtMost(task.item.sizeBytes)
+                                        updateQueueItem(fileId) { it.copy(bytesTransferred = perFileSentBytes) }
                                         emitProgress(false)
                                     },
                                 )
@@ -689,12 +686,6 @@ class TransferEngine(
         val preResumedBytes = AtomicLong(0L)
         val sessionReceivedBytes = AtomicLong(0L)
         val inlineAlert = AtomicReference<String?>(null)
-        val activeFileName = AtomicReference(entries.firstOrNull()?.name ?: "")
-        val activeFileCategory = AtomicReference(
-            entries.firstOrNull()?.category ?: com.landropx.app.core.storage.PayloadCategory.OTHER,
-        )
-        val activeFileBytes = AtomicLong(0L)
-        val activeFileTotal = AtomicLong(entries.firstOrNull()?.sizeBytes ?: 0L)
         val completedOrDoneCount = AtomicInteger(0)
         val results = Collections.synchronizedList(ArrayList<ReceivedFileResult>(entries.size))
 
@@ -755,6 +746,7 @@ class TransferEngine(
             val (snapshot, totalCount) = synchronized(queueLock) {
                 queueItems.toList() to queueItems.size
             }
+            val primaryItem = selectPrimaryDisplayItem(snapshot)
             val currentIdx = (completedOrDoneCount.get() + 1).coerceAtMost(totalCount.coerceAtLeast(1))
 
             _state.value = TransferSessionState.Transferring(
@@ -762,10 +754,10 @@ class TransferEngine(
                 peerName = session.peerDeviceName,
                 currentIndex = currentIdx,
                 totalFiles = totalCount,
-                currentFileName = activeFileName.get(),
-                currentFileCategory = activeFileCategory.get(),
-                currentFileBytesTransferred = activeFileBytes.get(),
-                currentFileTotalBytes = activeFileTotal.get(),
+                currentFileName = primaryItem?.name.orEmpty(),
+                currentFileCategory = primaryItem?.category ?: com.landropx.app.core.storage.PayloadCategory.OTHER,
+                currentFileBytesTransferred = primaryItem?.bytesTransferred ?: 0L,
+                currentFileTotalBytes = primaryItem?.sizeBytes ?: 0L,
                 totalBytesTransferred = totalDone,
                 totalBatchBytes = batchTotal,
                 speedBytesPerSec = if (isPaused.value) 0L else speed,
@@ -923,11 +915,13 @@ class TransferEngine(
                         }
 
                         activeStreamByFileId[entry.fileId] = channel
-                        activeFileName.set(entry.name)
-                        activeFileCategory.set(entry.category)
-                        activeFileBytes.set(trustedResume)
-                        activeFileTotal.set(entry.sizeBytes)
-                        updateQueueItem(entry.fileId) { it.copy(status = QueueItemStatus.ACTIVE) }
+                        var perFileReceivedBytes = trustedResume
+                        updateQueueItem(entry.fileId) {
+                            it.copy(
+                                status = QueueItemStatus.ACTIVE,
+                                bytesTransferred = perFileReceivedBytes,
+                            )
+                        }
                         emitProgress(true)
 
                         val target = targetFactory.createOrResumeTarget(
@@ -953,8 +947,8 @@ class TransferEngine(
                                 isFileSkipped = { entry.fileId in skippedFileIds },
                                 onBytesReceived = { delta ->
                                     sessionReceivedBytes.addAndGet(delta)
-                                    val nowFileBytes = activeFileBytes.addAndGet(delta)
-                                    updateQueueItem(entry.fileId) { it.copy(bytesTransferred = nowFileBytes) }
+                                    perFileReceivedBytes = (perFileReceivedBytes + delta).coerceAtMost(entry.sizeBytes)
+                                    updateQueueItem(entry.fileId) { it.copy(bytesTransferred = perFileReceivedBytes) }
                                     emitProgress(false)
                                 },
                             )
@@ -1115,5 +1109,12 @@ class TransferEngine(
         const val ERROR_INSUFFICIENT_STORAGE = "INSUFFICIENT_STORAGE"
         const val ERROR_CORRUPT_CHECKSUM = "CORRUPT_CHECKSUM"
         private const val PROGRESS_THROTTLE_MS = 100L
+
+        fun selectPrimaryDisplayItem(items: List<TransferQueueItemState>): TransferQueueItemState? {
+            return items.firstOrNull { it.status == QueueItemStatus.ACTIVE }
+                ?: items.firstOrNull { it.status == QueueItemStatus.PENDING }
+                ?: items.lastOrNull { it.status == QueueItemStatus.COMPLETED }
+                ?: items.lastOrNull()
+        }
     }
 }

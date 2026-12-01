@@ -439,7 +439,17 @@ private fun QueueRowItem(
 ) {
     val (statusLabel, statusColor) = when (item.status) {
         QueueItemStatus.PENDING -> stringResource(R.string.transfer_queue_pending) to LanDropColors.TextMuted
-        QueueItemStatus.ACTIVE -> stringResource(R.string.transfer_queue_active) to LanDropColors.AccentPrimary
+        QueueItemStatus.ACTIVE -> {
+            val label = if (item.sizeBytes > 0L) {
+                val pct = ((item.bytesTransferred.coerceAtMost(item.sizeBytes) * 100L) / item.sizeBytes)
+                    .toInt()
+                    .coerceIn(0, 100)
+                String.format(Locale.US, "%d%%", pct)
+            } else {
+                stringResource(R.string.transfer_queue_active)
+            }
+            label to LanDropColors.AccentPrimary
+        }
         QueueItemStatus.COMPLETED -> stringResource(R.string.transfer_queue_done) to LanDropColors.AccentSuccess
         QueueItemStatus.SKIPPED -> stringResource(R.string.transfer_queue_skipped) to LanDropColors.AccentWarning
         QueueItemStatus.CORRUPT_CHECKSUM -> stringResource(R.string.transfer_queue_corrupt) to LanDropColors.AccentDanger
@@ -476,7 +486,7 @@ private fun QueueRowItem(
         )
         Text(
             text = statusLabel,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
             color = statusColor,
             maxLines = 1,
             softWrap = false,
