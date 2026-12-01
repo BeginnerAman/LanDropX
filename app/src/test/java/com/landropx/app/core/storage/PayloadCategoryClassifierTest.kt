@@ -10,8 +10,8 @@ class PayloadCategoryClassifierTest {
         assertEquals(PayloadCategory.APK, PayloadCategoryClassifier.classify("LanDropX.apk", null))
         assertEquals(PayloadCategory.IMAGE, PayloadCategoryClassifier.classify("photo.HEIC", "image/heic"))
         assertEquals(PayloadCategory.VIDEO, PayloadCategoryClassifier.classify("clip.mp4", "video/mp4"))
-        assertEquals(PayloadCategoryClassifier.ARCHIVE, PayloadCategoryClassifier.classify("bundle.7z", null))
-        assertEquals(PayloadCategoryClassifier.DOCUMENT, PayloadCategoryClassifier.classify("spec.pdf", "application/pdf"))
+        assertEquals(PayloadCategory.ARCHIVE, PayloadCategoryClassifier.classify("bundle.7z", null))
+        assertEquals(PayloadCategory.DOCUMENT, PayloadCategoryClassifier.classify("spec.pdf", "application/pdf"))
     }
 
     @Test
