@@ -132,6 +132,8 @@
     <string name="smart_text_peer_connected">Peer TCP connected · notes sync automatically</string>
     <string name="smart_text_laptop_active">Laptop Mode active · synced with /api/text</string>
     <string name="smart_text_local_ready">Offline ready · connects via Transfer or Laptop Mode</string>
+    <string name="smart_text_synced_tcp">Sent to connected peer and saved locally</string>
+    <string name="smart_text_synced_local">Saved locally (ready for Laptop or Peer sync)</string>
     <string name="smart_text_action_copy_otp">Copy OTP: %1$s</string>
     <string name="smart_text_action_call">Call %1$s</string>
     <string name="smart_text_action_open_link">Open Link</string>

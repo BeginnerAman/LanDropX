@@ -63,7 +63,7 @@ class LaptopModeViewModel(
 
     fun ensureServerStarted() {
         val ready = networkStateFlow.value as? LocalNetworkState.Ready
-        val ip = ready?.ipAddress ?: return
+        val ip = ready?.ipv4 ?: return
         runCatching {
             if (!httpServer.state.value.isRunning) {
                 httpServer.start(ip)
