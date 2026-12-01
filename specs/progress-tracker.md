@@ -1,7 +1,7 @@
 # LanDropX v2 — Progress Tracker
 
-**Current Status:** `Phase 3 Complete — Ready for Phase 4 Confirmation`  
-**Active Phase:** `Phase 3 (Done — Green CI Run 46705765256)` -> Next: `Phase 4`  
+**Current Status:** `Phase 4 Implemented — Verifying via GitHub Actions CI & R8 Release Build`  
+**Active Phase:** `Phase 4 (In Progress — CI & Release Verification)`  
 **Last Updated:** `2026-12-01`
 
 ---
@@ -13,7 +13,7 @@
 | **Phase 1** | Skeleton, GitHub Actions CI, Reactive Wi-Fi Engine & Dark Liquid Glass Home UI | `[x] Complete` | `testDebugUnitTest`, `lintDebug`, `assembleDebug` pass |
 | **Phase 2** | Payload Picker, QR + Broken-Camera Role Swap, Zero-Copy/Fallback Transfer & Working Cancel | `[x] Complete` | Loopback transfer + cancel + role-swap tests pass |
 | **Phase 3** | Byte-Level Pause/Resume, Multi-Stream Pipelining, CRC32, Storage Pre-Check & Live Queue | `[x] Complete` | Resume, CRC32, storage check & queue tests pass |
-| **Phase 4** | Foreground Speed Lock, 1-Tap Install/Open, Quiet Ad Slot & Play Store R8 Release | `[ ] Pending` | Release `.aab`/`.apk` builds cleanly via CI + Phase 4 tests pass |
+| **Phase 4** | Foreground Speed Lock, 1-Tap Install/Open, Quiet Ad Slot & Play Store R8 Release | `[-] Verifying CI` | Release `.aab`/`.apk` builds cleanly via CI + Phase 4 tests pass |
 
 ---
 
@@ -52,11 +52,11 @@
 - [x] JVM unit tests for resume offset accuracy, CRC32 mismatch rejection, storage rejection, pipelining, and live queue add/skip.
 
 ## Phase 4: Background Speed Lock, 1-Tap Post-Receive Actions (Install/Open), Quiet Ad Slot & Play Store Release Polish
-- [ ] `TransferForegroundService` (`dataSync`) + bounded `PARTIAL_WAKE_LOCK` + throttled progress notification + working Cancel `PendingIntent`.
-- [ ] Transfer Complete Screen + 1-tap **Install APK** (`canRequestPackageInstalls()` flow) & **Open** (`Intent.ACTION_VIEW`) contextual actions.
-- [ ] `AdSlotController` strictly on Transfer Complete (`>= 24.dp` below primary buttons, `>= 2` transfers, `>= 120s` cooldown, `0.dp` collapse offline).
-- [ ] R8 full-mode ProGuard rules + `.github/workflows/release.yml` (`.aab` + `.apk` CI release).
-- [ ] JVM unit tests for wake-lock release, notification throttling, and ad cooldown/offline collapse.
+- [x] `TransferForegroundService` (`dataSync`) + bounded `PARTIAL_WAKE_LOCK` + throttled progress notification + working Cancel `PendingIntent`.
+- [x] Transfer Complete Screen + 1-tap **Install APK** (`canRequestPackageInstalls()` flow) & **Open** (`Intent.ACTION_VIEW`) contextual actions.
+- [x] `AdSlotController` strictly on Transfer Complete (`>= 24.dp` below primary buttons, `>= 2` transfers, `>= 120s` cooldown, `0.dp` collapse offline).
+- [x] R8 full-mode ProGuard rules + `.github/workflows/release.yml` (`.aab` + `.apk` CI release).
+- [-] JVM unit tests for wake-lock release, notification throttling, and ad cooldown/offline collapse.
 
 ---
 
@@ -78,6 +78,9 @@
 | Phase 3 Core & Storage | `StorageSpaceChecker.kt`, `ResumeJournal.kt`, `Crc32Calculator.kt`, `TargetFileWriter.kt` (resume + prefix CRC), `TransferEngine.kt` (multi-stream + queue + pause) | Phase 3 |
 | Phase 3 UI & Icons | `ActiveTransferScreen.kt` (Pause/Resume, Add Files, Skip), `TransferOutcomeScreen.kt` (InsufficientStorage), `ic_lucide_{pause,play,plus,skip_forward}.xml` | Phase 3 |
 | Unit Tests (Phase 3) | `StorageSpaceCheckerTest.kt`, `ResumeJournalTest.kt`, `TransferEnginePhase3Test.kt` (+ expanded `WireProtocolTest.kt`, `AdaptiveChunkSizerTest.kt`) | Phase 3 |
+| Phase 4 Service & Actions | `service/{NotificationThrottlePolicy,WakeLockGuard,TransferForegroundService}.kt`, `core/storage/ReceivedActionLauncher.kt`, `res/xml/file_paths.xml`, `ic_lucide_folder_open.xml` | Phase 4 |
+| Phase 4 Ads, Outcome & CI | `ui/ads/{AdCooldownPolicy,AdSlotController}.kt`, `ui/screens/complete/TransferOutcomeScreen.kt`, `.github/workflows/release.yml`, `app/proguard-rules.pro` | Phase 4 |
+| Unit Tests (Phase 4) | `NotificationThrottlePolicyTest.kt`, `WakeLockGuardTest.kt`, `AdCooldownPolicyTest.kt` | Phase 4 |
 
 ---
 
@@ -88,3 +91,4 @@
 | `2026-12-01` | Phase 1 | Built clean-slate v2 `:app` skeleton, GitHub Actions CI (`ci.yml`), Play-Store-safe manifest, offline-first `LocalNetworkResolver` & `LocalNetworkMonitor`, Dark Liquid Glass theme/components/Lucide icons, `HomeScreen` + `HomeViewModel`, and unit tests. | GitHub Actions run `46698808330` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
 | `2026-12-01` | Phase 2 | Implemented payload picker (installed APKs + SAF/Media), `ldx://v2` QR codec + CameraX/ZXing scanner + broken-camera role swap + manual fallback, binary framing, role-decoupled `HandshakeCoordinator`, `ZeroCopyFileTransfer` + direct `ByteBuffer` fallback, `ActiveTransferScreen`, `SocketRegistry` instant Cancel, and Phase 2 unit tests. | GitHub Actions run `46703361146` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
 | `2026-12-01` | Phase 3 | Implemented `StorageSpaceChecker`, atomic `ResumeJournal`, seekable `.part` / `MediaStore` resume, `CRC32` prefix + stream verification, 2–4 stream pipelining, Pause/Resume + live `QUEUE_ADD`/`QUEUE_SKIP`, Active Transfer UI controls, and Phase 3 test suites. | GitHub Actions run `46705765256` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug` — `BUILD SUCCESSFUL`). |
+| `2026-12-01` | Phase 4 | Implemented `TransferForegroundService` (`dataSync`) + `WakeLockGuard` + `NotificationThrottlePolicy`, `ReceivedActionLauncher` (1-tap Install APK / Open), `AdCooldownPolicy` + offline-collapsing `AdMobAdSlotController`, R8 rules, `release.yml`, and Phase 4 unit tests. | Pending CI & R8 release verification. |

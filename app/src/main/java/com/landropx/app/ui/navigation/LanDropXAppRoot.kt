@@ -1,13 +1,21 @@
 package com.landropx.app.ui.navigation
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +24,7 @@ import com.landropx.app.core.network.LocalNetworkState
 import com.landropx.app.core.storage.TransferRole
 import com.landropx.app.core.transfer.TransferSessionState
 import com.landropx.app.di.AppContainer
+import com.landropx.app.service.TransferForegroundService
 import com.landropx.app.ui.screens.complete.TransferOutcomeScreen
 import com.landropx.app.ui.screens.connect.ConnectScreen
 import com.landropx.app.ui.screens.connect.ConnectViewModel
@@ -38,8 +47,15 @@ enum class AppScreenRoute {
 
 @Composable
 fun LanDropXAppRoot(container: AppContainer) {
+    val context = LocalContext.current
     var currentRoute by remember { mutableStateOf(AppScreenRoute.HOME) }
+    var outcomeSessionCounter by remember { mutableIntStateOf(0) }
+    var notificationPrompted by remember { mutableStateOf(false) }
     val uiScope = rememberCoroutineScope()
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
 
     val homeViewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(container.networkMonitor),
@@ -73,6 +89,7 @@ fun LanDropXAppRoot(container: AppContainer) {
                         targetFactory = container.targetFileFactory,
                     )
                 }
+                TransferForegroundService.startTransferService(context)
             },
         ),
     )
@@ -86,14 +103,38 @@ fun LanDropXAppRoot(container: AppContainer) {
         homeViewModel.onResumeLifecycle()
     }
 
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == AppScreenRoute.CONNECT &&
+            !notificationPrompted &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            notificationPrompted = true
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     LaunchedEffect(transferState) {
         when (transferState) {
-            is TransferSessionState.Completed,
+            is TransferSessionState.Completed -> {
+                if (currentRoute == AppScreenRoute.ACTIVE_TRANSFER) {
+                    container.adSlotController.onTransferCompleted()
+                    outcomeSessionCounter++
+                    currentRoute = AppScreenRoute.OUTCOME
+                }
+            }
+
             is TransferSessionState.InsufficientStorage,
             is TransferSessionState.Cancelled,
             is TransferSessionState.Failed,
             -> {
                 if (currentRoute == AppScreenRoute.ACTIVE_TRANSFER) {
+                    outcomeSessionCounter++
                     currentRoute = AppScreenRoute.OUTCOME
                 }
             }
@@ -105,6 +146,23 @@ fun LanDropXAppRoot(container: AppContainer) {
             }
 
             TransferSessionState.Idle -> Unit
+        }
+    }
+
+    val exitOutcomeToHome: () -> Unit = {
+        container.transferEngine.resetToIdle()
+        pickerViewModel.clearAll()
+        currentRoute = AppScreenRoute.HOME
+    }
+
+    val repeatFromOutcome: (TransferRole) -> Unit = { role ->
+        container.transferEngine.resetToIdle()
+        pickerViewModel.clearAll()
+        if (role == TransferRole.SENDER) {
+            currentRoute = AppScreenRoute.PICKER
+        } else {
+            connectViewModel.startSession(TransferRole.RECEIVER)
+            currentRoute = AppScreenRoute.CONNECT
         }
     }
 
@@ -122,11 +180,7 @@ fun LanDropXAppRoot(container: AppContainer) {
             }
 
             AppScreenRoute.ACTIVE_TRANSFER -> container.transferEngine.cancelTransfer()
-            AppScreenRoute.OUTCOME -> {
-                container.transferEngine.resetToIdle()
-                pickerViewModel.clearAll()
-                currentRoute = AppScreenRoute.HOME
-            }
+            AppScreenRoute.OUTCOME -> exitOutcomeToHome()
         }
     }
 
@@ -221,22 +275,20 @@ fun LanDropXAppRoot(container: AppContainer) {
             } else {
                 TransferOutcomeScreen(
                     state = transferState,
-                    onDoneClick = {
-                        container.transferEngine.resetToIdle()
-                        pickerViewModel.clearAll()
-                        currentRoute = AppScreenRoute.HOME
-                    },
+                    adSlotController = container.adSlotController,
+                    sessionKey = "outcome-$outcomeSessionCounter",
+                    onRepeatActionClick = repeatFromOutcome,
+                    onDoneClick = exitOutcomeToHome,
                 )
             }
         }
 
         AppScreenRoute.OUTCOME -> TransferOutcomeScreen(
             state = transferState,
-            onDoneClick = {
-                container.transferEngine.resetToIdle()
-                pickerViewModel.clearAll()
-                currentRoute = AppScreenRoute.HOME
-            },
+            adSlotController = container.adSlotController,
+            sessionKey = "outcome-$outcomeSessionCounter",
+            onRepeatActionClick = repeatFromOutcome,
+            onDoneClick = exitOutcomeToHome,
         )
     }
 }

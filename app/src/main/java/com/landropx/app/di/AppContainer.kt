@@ -16,6 +16,8 @@ import com.landropx.app.core.storage.StorageSpaceChecker
 import com.landropx.app.core.storage.TargetFileFactory
 import com.landropx.app.core.transfer.SocketRegistry
 import com.landropx.app.core.transfer.TransferEngine
+import com.landropx.app.ui.ads.AdMobAdSlotController
+import com.landropx.app.ui.ads.AdSlotController
 import java.io.File
 
 class AppContainer(context: Context) {
@@ -56,6 +58,8 @@ class AppContainer(context: Context) {
         socketRegistry = socketRegistry,
         storageSpaceChecker = storageSpaceChecker,
     )
+
+    val adSlotController: AdSlotController = AdMobAdSlotController(appContext)
 
     private val memoryInfo = ActivityManager.MemoryInfo().also { info ->
         val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager

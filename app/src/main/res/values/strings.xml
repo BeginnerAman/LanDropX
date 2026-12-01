@@ -84,4 +84,16 @@
     <string name="outcome_summary_size">Total %1$s · Avg %2$s · %3$s</string>
     <string name="outcome_skipped_note">%1$d skipped</string>
     <string name="outcome_corrupt_note">%1$d rejected (CRC32 mismatch)</string>
+    <string name="outcome_action_install_apk">Install APK</string>
+    <string name="outcome_action_open">Open</string>
+    <string name="outcome_action_send_more">Send More</string>
+    <string name="outcome_action_receive_again">Receive Again</string>
+    <string name="outcome_install_perm_hint">Enable Install unknown apps for LanDropX, then tap Install APK again.</string>
+    <string name="outcome_no_viewer_hint">No installed app found to open this file type.</string>
+    <string name="outcome_file_missing_hint">Received file is no longer accessible.</string>
+    <string name="notif_channel_name">Active Transfers</string>
+    <string name="notif_channel_desc">Shows live progress and cancel controls for Wi-Fi transfers</string>
+    <string name="notif_sending_title">Sending %1$d of %2$d files</string>
+    <string name="notif_receiving_title">Receiving %1$d of %2$d files</string>
+    <string name="notif_preparing">Preparing local Wi-Fi transfer…</string>
 </resources>

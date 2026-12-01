@@ -60,7 +60,7 @@
   - Steps: `gradle testDebugUnitTest lintDebug assembleDebug --no-daemon --stacktrace`.
   - Fail fast on any compiler warning treated carefully, lint error, or failing test; upload `app/build/outputs/apk/debug/` and test/lint HTML artifacts.
 - **Workflow 2: `.github/workflows/release.yml`** (on `v*` tag push or `workflow_dispatch`):
-  - Decodes keystore secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) when configured, runs `./gradlew testReleaseUnitTest bundleRelease assembleRelease`, and uploads signed `.aab` and `.apk` artifacts.
+  - Decodes keystore secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) when configured, runs `gradle testReleaseUnitTest bundleRelease assembleRelease --no-daemon --stacktrace`, and uploads `.aab` and `.apk` artifacts.
 
 ## §5. Mandatory Automated Testing Scope
 Every phase must include JVM unit tests (`app/src/test/`) verifying:

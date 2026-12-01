@@ -8,20 +8,49 @@ android {
     namespace = "com.landropx.app"
     compileSdk = 35
 
+    val keystorePath = System.getenv("LANDROPX_KEYSTORE_PATH").orEmpty()
+    val keystorePassword = System.getenv("LANDROPX_KEYSTORE_PASSWORD").orEmpty()
+    val releaseKeyAlias = System.getenv("LANDROPX_KEY_ALIAS").orEmpty()
+    val releaseKeyPassword = System.getenv("LANDROPX_KEY_PASSWORD").orEmpty()
+    val hasReleaseKeystore = keystorePath.isNotBlank() && file(keystorePath).exists()
+
+    val admobAppId = System.getenv("LANDROPX_ADMOB_APP_ID")
+        ?.takeIf { it.isNotBlank() }
+        ?: "ca-app-pub-3940256099942544~3347511713"
+    val admobBannerId = System.getenv("LANDROPX_ADMOB_BANNER_ID")
+        ?.takeIf { it.isNotBlank() }
+        ?: "ca-app-pub-3940256099942544/6300978111"
+
     defaultConfig {
         applicationId = "com.landropx.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = 200
         versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField("String", "ADMOB_BANNER_ID", "\"$admobBannerId\"")
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -43,6 +72,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -77,6 +107,7 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.play.services.ads)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
