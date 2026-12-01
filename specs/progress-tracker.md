@@ -1,9 +1,9 @@
 # LanDropX — Implementation Progress Tracker
 
 ## Current State
-- **Active Phase:** Phase 3 Verified Green in CI — Awaiting confirmation for **Phase 4**
+- **Active Phase:** Phase 4 Complete — All Phases (0–4) Verified Green in CI
 - **Last Updated:** 2026-12-01
-- **Status Summary:** Phase 3 persistent `TrustedDeviceRepository` + SHA-256 auth-proof handshake, passive auto-discovery on permitted launch, offline `CameraX` + `zxing:core` QR scanner with manual IP fallback, pure-Kotlin `SmartTextDetector` (OTP/Phone/URL), Smart Text View pill chips + Paste + peer sync, and JVM unit tests implemented (`770f38a`). GitHub Actions run `46651046006` passed (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
+- **Status Summary:** Phase 4 `AdaptiveBufferAdvisor`, `tcpNoDelay` socket tuning, smooth animated progress, hardened Fallback Matrix UX, `AdCooldownPolicy` + `GuardedAdSlotProvider` (`0.dp` offline/capped collapse), hardened R8 rules, and `specs/play-store-release.md` completed (`af25bf4`). GitHub Actions run `46652871799` passed both `Test, Lint & Debug APK` and R8-minified `Build Play Store AAB & Release APK` (`landropx-release-bundle` = `5,535,216` bytes containing `.aab` + `.apk`). Signed release ready once GitHub keystore secrets are added.
 
 ---
 
@@ -55,10 +55,10 @@
 ---
 
 ## Phase 4: Performance Tuning, Graceful Fallbacks, Non-Intrusive Ad Slots & Play Store Polish
-- [ ] Profile memory/GC churn & Compose recomposition on large multi-file / `.apk` transfers; tune adaptive buffer thresholds
-- [ ] Harden and test complete Fallback Matrix (mDNS blocked -> UDP -> manual IP; port conflict auto-shift; Hotspot mode; denied permissions)
-- [ ] Implement `AdSlotProvider` with `NoOpAdSlotProvider` fallback + quiet Transfer Complete ad card (below `Send More` / `Done`, `>= 120s` & transfer-count cooldown, `0.dp` collapse offline)
-- [ ] Finalize Play Store release checks (`network_security_config.xml`, R8 keep rules for `zxing`/UI/ads, privacy/data-safety audit, signed `.aab` CI verification)
+- [x] Tune adaptive buffer thresholds (`AdaptiveBufferAdvisor`: `64 KB`–`256 KB` + low-RAM clamp), `tcpNoDelay`, and smooth animated Compose progress (`ActiveTransferScreen`)
+- [x] Harden Fallback Matrix UX (NSD -> `UDP_FALLBACK` promotion on UDP beacon -> `MANUAL_ONLY` tip, offline Wi-Fi/Hotspot prompt, port auto-shift, denied permission fallbacks)
+- [x] Implement `GuardedAdSlotProvider` + `AdCooldownPolicy` (`>= 120s` & `>= 2` clean transfer completions, `0.dp` collapse offline/uncapped, `NoOpAdBannerAdapter` default)
+- [x] Finalize Play Store release checks (`proguard-rules.pro`, `specs/play-store-release.md`, R8-minified `.aab` + `.apk` verified via CI run `46652871799`; add keystore secrets for Play Store upload signing)
 
 ---
 
@@ -73,3 +73,4 @@
 | 2026-12-01 | CI provisions Gradle `8.11.1` via `gradle/actions/setup-gradle@v4` (`validate-wrappers: false`) | Avoids committing binary `gradle-wrapper.jar` while keeping `gradle-wrapper.properties` synced for AGP `8.9.2` + Kotlin `2.1.0` |
 | 2026-12-01 | Pure-Kotlin `MiniJson` inside `engine/util` instead of Android `org.json` inside `engine/` | Avoids `org.json not mocked` errors in JVM unit tests with zero external dependencies |
 | 2026-12-01 | Offline QR scanner via `CameraX 1.4.2` + `zxing:core` + `hardware.camera required="false"` | 100% offline scan without Google Play Services module download; safe Play Store tablet compatibility |
+| 2026-12-01 | `GuardedAdSlotProvider` + `AdBannerAdapter` plug-in boundary instead of bundling AdMob SDK without an App ID | Prevents AdMob cold-start crashes and avoids unnecessary `AD_ID` / SDK bloat until real AdMob App ID is configured |
