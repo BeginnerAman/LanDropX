@@ -14,9 +14,10 @@ class IconDownsamplerTest {
 
     @Test
     fun `computeInSampleSize returns power-of-two downsampling factor without upsampling`() {
-        // 4000x3000 -> half=2000x1500; /8=250x187 (>=120) -> steps to 16 (/16=125x93 stops loop)
+        // 4000x3000 -> half=2000x1500; /8=250x187 (>=120) -> 16 (/16=125x93 stops loop, keeping height >= 120)
         assertEquals(16, IconDownsampler.computeInSampleSize(4000, 3000, 120))
-        assertEquals(16, IconDownsampler.computeInSampleSize(4096, 4096, 120))
+        // 4096x4096 -> half=2048; /16=128 (>=120) -> steps to 32 (4096 / 32 = 128 >= 120)
+        assertEquals(32, IconDownsampler.computeInSampleSize(4096, 4096, 120))
         assertEquals(1, IconDownsampler.computeInSampleSize(100, 100, 120))
         assertEquals(1, IconDownsampler.computeInSampleSize(0, 0, 120))
     }
