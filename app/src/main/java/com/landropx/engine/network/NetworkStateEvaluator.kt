@@ -33,28 +33,42 @@ data class LocalNetworkState(
  */
 object NetworkStateEvaluator {
 
-    fun evaluate(input: LocalNetworkInput): LocalNetworkState {
-        val cleanWifiIp = input.wifiIpv4?.takeIf { it.isNotBlank() }
-        val cleanHotspotIp = input.hotspotIpv4?.takeIf { it.isNotBlank() }
+    fun isPrivateRfc1918Ipv4(ip: String?): Boolean {
+        if (ip.isNullOrBlank()) return false
+        val parts = ip.trim().split('.')
+        if (parts.size != 4) return false
+        val octets = IntArray(4)
+        for (i in 0 until 4) {
+            val value = parts[i].toIntOrNull() ?: return false
+            if (value !in 0..255) return false
+            octets[i] = value
+        }
+        val a = octets[0]
+        val b = octets[1]
+        return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
+    }
 
-        val hasWifiLink = (input.hasWifiTransport || input.isWifiEnabled) && cleanWifiIp != null
-        val hasHotspotLink = (input.isHotspotApActive || cleanHotspotIp != null) &&
-            (cleanHotspotIp != null || cleanWifiIp != null)
+    fun evaluate(input: LocalNetworkInput): LocalNetworkState {
+        val cleanWifiIp = input.wifiIpv4?.trim()?.takeIf { isPrivateRfc1918Ipv4(it) }
+        val cleanHotspotIp = input.hotspotIpv4?.trim()?.takeIf { isPrivateRfc1918Ipv4(it) }
+
+        val hasWifiLink = cleanWifiIp != null
+        val hotspotIp = cleanHotspotIp ?: cleanWifiIp
+        val hasHotspotLink = (input.isHotspotApActive || cleanHotspotIp != null) && hotspotIp != null
 
         return when {
             hasWifiLink && !input.isHotspotApActive -> {
                 val band = resolveWifiBand(input.wifiFrequencyMhz)
-                val label = when (band) {
-                    LinkBand.WIFI_6 -> "Wi-Fi 6 · Ready"
-                    LinkBand.WIFI_5_GHZ -> "Wi-Fi 5 GHz · Ready"
-                    LinkBand.WIFI_2_4_GHZ -> "Wi-Fi 2.4 GHz · Ready"
-                    LinkBand.HOTSPOT -> "Hotspot · Ready"
-                    LinkBand.OFFLINE -> "Wi-Fi · Ready"
+                val label = when {
+                    input.wifiFrequencyMhz >= 5925 -> "Wi-Fi 6 · Ready"
+                    input.wifiFrequencyMhz >= 4900 -> "Wi-Fi 5 GHz · Ready"
+                    input.wifiFrequencyMhz > 0 -> "Wi-Fi 2.4 GHz · Ready"
+                    else -> "Wi-Fi · Ready"
                 }
                 val profile = AdaptiveBufferAdvisor.advise(band, input.wifiLinkSpeedMbps, input.isLowRamDevice)
                 LocalNetworkState(
                     linkStatus = LocalLinkStatus(band = band, label = label, localIp = cleanWifiIp, isReady = true),
-                    isWifiEnabled = true,
+                    isWifiEnabled = input.isWifiEnabled || input.hasWifiTransport,
                     isHotspotActive = false,
                     localIp = cleanWifiIp,
                     isReadyForTransfer = true,
@@ -65,18 +79,17 @@ object NetworkStateEvaluator {
             }
 
             hasHotspotLink -> {
-                val ip = cleanHotspotIp ?: cleanWifiIp
                 val profile = AdaptiveBufferAdvisor.advise(LinkBand.HOTSPOT, 0, input.isLowRamDevice)
                 LocalNetworkState(
                     linkStatus = LocalLinkStatus(
                         band = LinkBand.HOTSPOT,
                         label = "Hotspot · Ready",
-                        localIp = ip,
+                        localIp = hotspotIp,
                         isReady = true
                     ),
                     isWifiEnabled = input.isWifiEnabled,
                     isHotspotActive = true,
-                    localIp = ip,
+                    localIp = hotspotIp,
                     isReadyForTransfer = true,
                     recommendedChunkBytes = profile.chunkSizeBytes,
                     socketBufferBytes = profile.socketBufferBytes,
@@ -84,12 +97,12 @@ object NetworkStateEvaluator {
                 )
             }
 
-            input.isWifiEnabled -> {
+            input.isWifiEnabled || input.hasWifiTransport -> {
                 val profile = AdaptiveBufferAdvisor.advise(LinkBand.WIFI_2_4_GHZ, 0, input.isLowRamDevice)
                 LocalNetworkState(
                     linkStatus = LocalLinkStatus(
                         band = LinkBand.OFFLINE,
-                        label = "Wi-Fi On · Connecting",
+                        label = "Wi-Fi On · Connect to a network",
                         localIp = null,
                         isReady = false
                     ),

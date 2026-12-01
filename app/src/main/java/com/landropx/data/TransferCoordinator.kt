@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
 sealed interface TransferEvent {
@@ -106,6 +107,8 @@ class TransferCoordinator(
     private val _isTransferring = MutableStateFlow(false)
     val isTransferring: StateFlow<Boolean> = _isTransferring.asStateFlow()
 
+    private val activeTransferCancelled = AtomicBoolean(false)
+
     private val _receivePairingUri = MutableStateFlow("")
     val receivePairingUri: StateFlow<String> = _receivePairingUri.asStateFlow()
 
@@ -159,16 +162,22 @@ class TransferCoordinator(
 
     private val sessionCallbacks = object : TransferSessionCallbacks {
         override fun onTransferStarted(initial: ActiveTransferState) {
+            activeTransferCancelled.set(false)
             _isTransferring.value = true
             _activeTransfer.value = initial
             _events.tryEmit(TransferEvent.NavigateToActiveTransfer)
         }
 
         override fun onTransferProgress(state: ActiveTransferState) {
+            if (activeTransferCancelled.get()) return
             _activeTransfer.value = state
         }
 
         override fun onTransferFinished(summary: TransferSummary) {
+            if (summary.wasPartial && activeTransferCancelled.get()) {
+                _lastSummary.value = summary
+                return
+            }
             _isTransferring.value = false
             _lastSummary.value = summary
             adSlotProvider.recordTransferCompleted(summary.wasPartial)
@@ -176,6 +185,10 @@ class TransferCoordinator(
         }
 
         override fun onTransferFailed(message: String) {
+            if (activeTransferCancelled.get()) {
+                _isTransferring.value = false
+                return
+            }
             _isTransferring.value = false
             _events.tryEmit(TransferEvent.ShowNotice(message))
             if (_activeTransfer.value.totalFiles > 0) {
@@ -401,7 +414,23 @@ class TransferCoordinator(
     }
 
     fun cancelActiveTransfer() {
+        activeTransferCancelled.set(true)
+        val wasActive = _isTransferring.compareAndSet(true, false)
+        val snapshot = _activeTransfer.value
         tcpEngine.cancelActiveTransfer()
+        val cancelledHttp = httpServer.cancelActiveTransfer()
+        if (wasActive || cancelledHttp) {
+            _lastSummary.value = TransferSummary(
+                peerName = snapshot.peerName.ifBlank { "Peer" },
+                totalFiles = (snapshot.currentFileIndex - 1).coerceAtLeast(0),
+                totalBytes = snapshot.bytesTransferred,
+                elapsedSeconds = 1L,
+                averageSpeedBytesPerSec = snapshot.speedBytesPerSec,
+                wasPartial = true
+            )
+            _events.tryEmit(TransferEvent.ShowNotice("Transfer cancelled"))
+            _events.tryEmit(TransferEvent.NavigateToTransferComplete)
+        }
     }
 
     fun addLocalTextNote(body: String, targetPeer: PeerDevice? = null) {

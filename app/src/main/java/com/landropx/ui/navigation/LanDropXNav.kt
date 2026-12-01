@@ -1,6 +1,7 @@
 package com.landropx.ui.navigation
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -134,18 +135,12 @@ fun LanDropXRoot(viewModel: MainViewModel) {
         }
     }
 
+    val hotspotSettingsIntent = remember(context) { resolveHotspotSettingsIntent(context) }
+
     fun openHotspotSettings() {
-        val openedTether = runCatching {
-            context.startActivity(Intent("android.settings.TETHER_SETTINGS"))
-        }.isSuccess || runCatching {
-            context.startActivity(
-                Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")
-            )
-        }.isSuccess
-        if (!openedTether) {
-            runCatching {
-                context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-            }
+        val target = hotspotSettingsIntent ?: Intent(Settings.ACTION_WIRELESS_SETTINGS)
+        runCatching { context.startActivity(target) }.onFailure {
+            runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
         }
     }
 
@@ -244,6 +239,7 @@ fun LanDropXRoot(viewModel: MainViewModel) {
             WifiRequiredDialog(
                 statusLabel = linkStatus.label,
                 isConnecting = networkState.isWifiEnabled && !networkState.isReadyForTransfer,
+                showHotspotButton = hotspotSettingsIntent != null,
                 onTurnOnWifi = ::openWifiPanelOrSettings,
                 onOpenHotspotSettings = ::openHotspotSettings,
                 onDismiss = viewModel::dismissWifiPrompt
@@ -313,4 +309,13 @@ fun LanDropXRoot(viewModel: MainViewModel) {
             ActiveSheet.NONE -> Unit
         }
     }
+}
+
+private fun resolveHotspotSettingsIntent(context: Context): Intent? {
+    val pm = context.packageManager
+    val candidates = listOf(
+        Intent("android.settings.TETHER_SETTINGS"),
+        Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")
+    )
+    return candidates.firstOrNull { it.resolveActivity(pm) != null }
 }

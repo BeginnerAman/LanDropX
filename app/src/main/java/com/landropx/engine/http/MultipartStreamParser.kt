@@ -29,7 +29,8 @@ object MultipartStreamParser {
         boundary: String,
         contentLength: Long?,
         sinkFactory: (sanitizedFileName: String, contentType: String) -> UploadPartSink,
-        onBytesProgress: (totalBytesRead: Long) -> Unit = {}
+        onBytesProgress: (totalBytesRead: Long) -> Unit = {},
+        shouldCancel: () -> Boolean = { false }
     ): List<UploadedPartInfo> {
         val startBoundary = "--$boundary".toByteArray(Charsets.ISO_8859_1)
         val partDelimiter = "\r\n--$boundary".toByteArray(Charsets.ISO_8859_1)
@@ -40,9 +41,17 @@ object MultipartStreamParser {
         var validLen = 0
         val uploaded = ArrayList<UploadedPartInfo>()
 
+        fun checkCancelled() {
+            if (shouldCancel()) {
+                throw HttpParseException("Transfer cancelled by user")
+            }
+        }
+
         fun fillBuffer(): Int {
+            checkCancelled()
             if (validLen >= buf.size) return 0
             val n = reader.read(buf, validLen, buf.size - validLen)
+            checkCancelled()
             if (n > 0) validLen += n
             return n
         }
@@ -58,6 +67,7 @@ object MultipartStreamParser {
 
         // 1. Seek initial "--$boundary"
         while (true) {
+            checkCancelled()
             val idx = indexOfBytes(buf, validLen, startBoundary)
             if (idx >= 0) {
                 consume(idx + startBoundary.size)
@@ -131,8 +141,10 @@ object MultipartStreamParser {
 
             val sink = sinkFactory(fileName, partMeta.contentType)
             var partBytes = 0L
+            var committed = false
             try {
                 while (true) {
+                    checkCancelled()
                     val bIdx = indexOfBytes(buf, validLen, partDelimiter)
                     if (bIdx >= 0) {
                         if (bIdx > 0) {
@@ -141,6 +153,7 @@ object MultipartStreamParser {
                         }
                         consume(bIdx + partDelimiter.size)
                         sink.commit()
+                        committed = true
                         uploaded.add(UploadedPartInfo(fileName, partMeta.contentType, partBytes))
                         break
                     }
@@ -155,9 +168,10 @@ object MultipartStreamParser {
                         throw HttpParseException("Unexpected EOF while streaming part '$fileName'")
                     }
                 }
-            } catch (t: Throwable) {
-                runCatching { sink.abort() }
-                throw t
+            } finally {
+                if (!committed) {
+                    runCatching { sink.abort() }
+                }
             }
         }
     }

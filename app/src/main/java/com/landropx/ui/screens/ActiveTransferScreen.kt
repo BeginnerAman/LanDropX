@@ -150,22 +150,48 @@ fun ActiveTransferScreen(
                     }
                 }
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MetricBlock(
-                        label = "Speed",
-                        value = Formatters.formatSpeed(state.speedBytesPerSec)
-                    )
-                    MetricBlock(
-                        label = "Transferred",
-                        value = "${Formatters.formatBytes(state.bytesTransferred)} / ${Formatters.formatBytes(state.totalBytes)}"
-                    )
-                    MetricBlock(
-                        label = "Remaining",
-                        value = Formatters.formatDuration(state.remainingSeconds)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Transferred",
+                            style = LanTypography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "${Formatters.formatBytes(state.bytesTransferred)} / ${Formatters.formatBytes(state.totalBytes)}",
+                            style = TabularMetricStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MetricBlock(
+                            label = "Speed",
+                            value = Formatters.formatSpeed(state.speedBytesPerSec),
+                            horizontalAlignment = Alignment.Start,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricBlock(
+                            label = "Remaining",
+                            value = Formatters.formatDuration(state.remainingSeconds),
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -203,16 +229,28 @@ fun ActiveTransferScreen(
 @Composable
 private fun MetricBlock(
     label: String,
-    value: String
+    value: String,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    modifier: Modifier = Modifier
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = horizontalAlignment,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         Text(
             text = label,
-            style = LanTypography.labelSmall
+            style = LanTypography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
-            style = TabularMetricStyle
+            style = TabularMetricStyle,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

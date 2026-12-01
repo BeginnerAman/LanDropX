@@ -123,6 +123,53 @@ class HttpAndMultipartTest {
         assertTrue(aborted)
     }
 
+    @Test
+    fun `cancelling multipart upload mid-stream aborts sink and discards partial bytes`() {
+        val boundary = "----CancelBoundary"
+        val payload = ByteArray(128 * 1024) { 0x41 }
+        val bodyOut = ByteArrayOutputStream()
+        bodyOut.write("--$boundary\r\n".toByteArray())
+        bodyOut.write("Content-Disposition: form-data; name=\"file\"; filename=\"large_video.mp4\"\r\n\r\n".toByteArray())
+        bodyOut.write(payload)
+        bodyOut.write("\r\n--$boundary--\r\n".toByteArray())
+
+        var aborted = false
+        var committed = false
+        var cancelRequested = false
+        var thrown = false
+
+        try {
+            MultipartStreamParser.parse(
+                input = TrickleInputStream(ByteArrayInputStream(bodyOut.toByteArray()), maxReadPerCall = 1024),
+                boundary = boundary,
+                contentLength = bodyOut.size().toLong(),
+                sinkFactory = { _, _ ->
+                    object : UploadPartSink {
+                        override fun write(buffer: ByteArray, offset: Int, length: Int) {}
+                        override fun commit() {
+                            committed = true
+                        }
+                        override fun abort() {
+                            aborted = true
+                        }
+                    }
+                },
+                onBytesProgress = { bytes ->
+                    if (bytes >= 8_192L) {
+                        cancelRequested = true
+                    }
+                },
+                shouldCancel = { cancelRequested }
+            )
+        } catch (_: HttpParseException) {
+            thrown = true
+        }
+
+        assertTrue(thrown)
+        assertTrue(aborted)
+        assertTrue(!committed)
+    }
+
     private class TrickleInputStream(
         inp: InputStream,
         private val maxReadPerCall: Int

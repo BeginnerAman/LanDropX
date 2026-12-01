@@ -7,6 +7,7 @@ import com.landropx.engine.http.HttpEngine
 import com.landropx.engine.http.HttpRequestHead
 import com.landropx.engine.http.LaptopPairingManager
 import com.landropx.engine.http.MultipartStreamParser
+import com.landropx.engine.http.UploadPartSink
 import com.landropx.engine.model.ActiveTransferState
 import com.landropx.engine.model.SmartTextNote
 import com.landropx.engine.model.TransferFileType
@@ -17,6 +18,7 @@ import com.landropx.platform.network.LocalNetworkManager
 import com.landropx.platform.storage.OutboundFile
 import com.landropx.platform.storage.StorageManager
 import com.landropx.platform.transfer.TransferSessionCallbacks
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +34,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 interface BrowserServerDelegate : TransferSessionCallbacks {
@@ -53,7 +56,14 @@ class LaptopHttpServer(
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
+    private var serverScope: CoroutineScope? = null
     private val activeClients = AtomicInteger(0)
+    private val isTransferActive = AtomicBoolean(false)
+    private val transferCancelFlag = AtomicBoolean(false)
+    @Volatile
+    private var activeTransferSocket: Socket? = null
+    @Volatile
+    private var activeTransferJob: Job? = null
 
     var boundUrl: String = ""
         private set
@@ -68,6 +78,7 @@ class LaptopHttpServer(
         delegate: BrowserServerDelegate
     ): String {
         stop()
+        serverScope = scope
         sessionPin = pin
         val snap = networkManager.snapshot()
         val bindHost = snap.localAddress
@@ -85,10 +96,11 @@ class LaptopHttpServer(
                     break
                 }
                 launch(Dispatchers.IO) {
+                    val clientJob = coroutineContext[Job]
                     activeClients.incrementAndGet()
                     delegate.onClientCountChanged(activeClients.get())
                     try {
-                        handleClient(client, delegate)
+                        handleClient(client, delegate, clientJob)
                     } finally {
                         val remaining = (activeClients.decrementAndGet()).coerceAtLeast(0)
                         delegate.onClientCountChanged(remaining)
@@ -101,8 +113,10 @@ class LaptopHttpServer(
     }
 
     fun stop() {
+        cancelActiveTransfer()
         acceptJob?.cancel()
         acceptJob = null
+        serverScope = null
         runCatching { serverSocket?.close() }
         serverSocket = null
         activeClients.set(0)
@@ -110,7 +124,43 @@ class LaptopHttpServer(
         boundUrl = ""
     }
 
-    private fun handleClient(socket: Socket, delegate: BrowserServerDelegate) {
+    fun cancelActiveTransfer(): Boolean {
+        val hadActive = isTransferActive.compareAndSet(true, false) ||
+            activeTransferSocket != null ||
+            activeTransferJob != null
+        transferCancelFlag.set(true)
+        val sock = activeTransferSocket
+        activeTransferSocket = null
+        val job = activeTransferJob
+        activeTransferJob = null
+        job?.cancel()
+        if (sock != null) {
+            val scopeRef = serverScope
+            if (scopeRef != null) {
+                scopeRef.launch(Dispatchers.IO) { runCatching { sock.close() } }
+            } else {
+                runCatching { sock.close() }
+            }
+        }
+        return hadActive
+    }
+
+    private fun beginTransferSession(socket: Socket, job: Job?) {
+        transferCancelFlag.set(false)
+        activeTransferSocket = socket
+        activeTransferJob = job
+        isTransferActive.set(true)
+    }
+
+    private fun endTransferSession(job: Job?) {
+        if (activeTransferJob === job || job == null) {
+            activeTransferJob = null
+            activeTransferSocket = null
+            isTransferActive.set(false)
+        }
+    }
+
+    private fun handleClient(socket: Socket, delegate: BrowserServerDelegate, clientJob: Job?) {
         socket.soTimeout = 30_000
         val inp = BufferedInputStream(socket.getInputStream(), 64 * 1024)
         val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
@@ -201,12 +251,12 @@ class LaptopHttpServer(
                 if (item == null) {
                     writeJson(out, 404, "Not Found", mapOf("error" to "File not found"))
                 } else {
-                    streamDownload(out, head, item, delegate)
+                    streamDownload(socket, clientJob, out, head, item, delegate)
                 }
             }
 
             head.method == "POST" && head.path == "/api/upload" -> {
-                handleMultipartUpload(inp, out, head, delegate)
+                handleMultipartUpload(socket, clientJob, inp, out, head, delegate)
             }
 
             head.method == "GET" && head.path == "/api/text" -> {
@@ -258,6 +308,8 @@ class LaptopHttpServer(
     }
 
     private fun streamDownload(
+        socket: Socket,
+        clientJob: Job?,
         out: OutputStream,
         head: HttpRequestHead,
         item: OutboundFile,
@@ -300,6 +352,7 @@ class LaptopHttpServer(
 
         val chunkSize = networkManager.snapshot().recommendedChunkBytes
         val throttler = ProgressThrottler(lengthToSend)
+        beginTransferSession(socket, clientJob)
         delegate.onTransferStarted(
             ActiveTransferState(
                 peerName = "Laptop Browser",
@@ -315,53 +368,82 @@ class LaptopHttpServer(
             )
         )
 
-        stream.use { src ->
-            if (start > 0L) skipFully(src, start)
-            out.write(header.toByteArray(Charsets.ISO_8859_1))
+        var sent = 0L
+        try {
+            stream.use { src ->
+                if (start > 0L) skipFully(src, start)
+                out.write(header.toByteArray(Charsets.ISO_8859_1))
 
-            val buffer = ByteArray(chunkSize)
-            var remaining = lengthToSend
-            var sent = 0L
-            while (remaining > 0L) {
-                val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-                val read = src.read(buffer, 0, toRead)
-                if (read <= 0) break
-                out.write(buffer, 0, read)
-                remaining -= read
-                sent += read
-                throttler.onProgress(sent)?.let { metrics ->
-                    delegate.onTransferProgress(
-                        ActiveTransferState(
-                            peerName = "Laptop Browser",
-                            modeLabel = "Browser Mode",
-                            fileName = item.name,
-                            fileType = item.fileType,
-                            currentFileIndex = 1,
-                            totalFiles = 1,
-                            bytesTransferred = metrics.bytesTransferred,
-                            totalBytes = lengthToSend,
-                            speedBytesPerSec = metrics.speedBytesPerSec,
-                            remainingSeconds = metrics.remainingSeconds
+                val buffer = ByteArray(chunkSize)
+                var remaining = lengthToSend
+                while (remaining > 0L) {
+                    if (transferCancelFlag.get() || clientJob?.isCancelled == true) {
+                        throw CancellationException("Download cancelled by user")
+                    }
+                    val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                    val read = src.read(buffer, 0, toRead)
+                    if (read <= 0) break
+                    if (transferCancelFlag.get() || clientJob?.isCancelled == true) {
+                        throw CancellationException("Download cancelled by user")
+                    }
+                    out.write(buffer, 0, read)
+                    remaining -= read
+                    sent += read
+                    throttler.onProgress(sent)?.let { metrics ->
+                        delegate.onTransferProgress(
+                            ActiveTransferState(
+                                peerName = "Laptop Browser",
+                                modeLabel = "Browser Mode",
+                                fileName = item.name,
+                                fileType = item.fileType,
+                                currentFileIndex = 1,
+                                totalFiles = 1,
+                                bytesTransferred = metrics.bytesTransferred,
+                                totalBytes = lengthToSend,
+                                speedBytesPerSec = metrics.speedBytesPerSec,
+                                remainingSeconds = metrics.remainingSeconds
+                            )
                         )
-                    )
+                    }
                 }
-            }
-            out.flush()
-            val elapsed = throttler.elapsedSeconds()
-            delegate.onTransferFinished(
-                TransferSummary(
-                    peerName = "Laptop Browser",
-                    totalFiles = 1,
-                    totalBytes = sent,
-                    elapsedSeconds = elapsed,
-                    averageSpeedBytesPerSec = sent / elapsed,
-                    wasPartial = sent < lengthToSend
+                out.flush()
+                val elapsed = throttler.elapsedSeconds()
+                delegate.onTransferFinished(
+                    TransferSummary(
+                        peerName = "Laptop Browser",
+                        totalFiles = 1,
+                        totalBytes = sent,
+                        elapsedSeconds = elapsed,
+                        averageSpeedBytesPerSec = sent / elapsed,
+                        wasPartial = sent < lengthToSend
+                    )
                 )
-            )
+            }
+        } catch (t: Throwable) {
+            val cancelled = transferCancelFlag.get() || clientJob?.isCancelled == true || t is CancellationException
+            if (cancelled) {
+                val elapsed = throttler.elapsedSeconds()
+                delegate.onTransferFinished(
+                    TransferSummary(
+                        peerName = "Laptop Browser",
+                        totalFiles = 0,
+                        totalBytes = sent,
+                        elapsedSeconds = elapsed,
+                        averageSpeedBytesPerSec = sent / elapsed,
+                        wasPartial = true
+                    )
+                )
+            } else {
+                delegate.onTransferFailed(t.message ?: "Download interrupted")
+            }
+        } finally {
+            endTransferSession(clientJob)
         }
     }
 
     private fun handleMultipartUpload(
+        socket: Socket,
+        clientJob: Job?,
         inp: InputStream,
         out: OutputStream,
         head: HttpRequestHead,
@@ -376,6 +458,9 @@ class LaptopHttpServer(
         val throttler = ProgressThrottler(contentLength ?: 0L)
         var currentName = "Upload"
         var started = false
+        var uploadedBytes = 0L
+        var activeSink: UploadPartSink? = null
+        beginTransferSession(socket, clientJob)
 
         try {
             val parts = MultipartStreamParser.parse(
@@ -401,9 +486,10 @@ class LaptopHttpServer(
                             )
                         )
                     }
-                    storageManager.openInboundTarget(fileName, mime)
+                    storageManager.openInboundTarget(fileName, mime).also { activeSink = it }
                 },
                 onBytesProgress = { bytesRead ->
+                    uploadedBytes = bytesRead
                     throttler.onProgress(bytesRead)?.let { metrics ->
                         delegate.onTransferProgress(
                             ActiveTransferState(
@@ -420,9 +506,11 @@ class LaptopHttpServer(
                             )
                         )
                     }
-                }
+                },
+                shouldCancel = { transferCancelFlag.get() || clientJob?.isCancelled == true }
             )
 
+            activeSink = null
             val totalUploaded = parts.sumOf { it.bytesWritten }
             val elapsed = throttler.elapsedSeconds()
             if (parts.isNotEmpty()) {
@@ -450,8 +538,29 @@ class LaptopHttpServer(
                 )
             )
         } catch (t: Throwable) {
-            delegate.onTransferFailed(t.message ?: "Upload failed")
-            writeJson(out, 400, "Bad Request", mapOf("error" to (t.message ?: "Upload failed")))
+            runCatching { activeSink?.abort() }
+            val cancelled = transferCancelFlag.get() || clientJob?.isCancelled == true || t is CancellationException
+            if (cancelled) {
+                val elapsed = throttler.elapsedSeconds()
+                delegate.onTransferFinished(
+                    TransferSummary(
+                        peerName = "Laptop Browser",
+                        totalFiles = 0,
+                        totalBytes = uploadedBytes,
+                        elapsedSeconds = elapsed,
+                        averageSpeedBytesPerSec = uploadedBytes / elapsed,
+                        wasPartial = true
+                    )
+                )
+            } else {
+                delegate.onTransferFailed(t.message ?: "Upload failed")
+                runCatching {
+                    writeJson(out, 400, "Bad Request", mapOf("error" to (t.message ?: "Upload failed")))
+                }
+            }
+        } finally {
+            runCatching { activeSink?.abort() }
+            endTransferSession(clientJob)
         }
     }
 

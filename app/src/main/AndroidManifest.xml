@@ -39,11 +39,14 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <!-- Play-Store-safe installed app query (avoids QUERY_ALL_PACKAGES) -->
+    <!-- Play-Store-safe installed app query & tethering capability probe -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.TETHER_SETTINGS" />
         </intent>
     </queries>
 

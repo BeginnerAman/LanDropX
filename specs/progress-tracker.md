@@ -76,6 +76,8 @@
 | 2026-12-01 | `GuardedAdSlotProvider` + `AdBannerAdapter` plug-in boundary instead of bundling AdMob SDK without an App ID | Prevents AdMob cold-start crashes and avoids unnecessary `AD_ID` / SDK bloat until real AdMob App ID is configured |
 | 2026-12-01 | Reactive `LocalNetworkManager` (`TRANSPORT_WIFI` NetworkCallback, `RECEIVER_EXPORTED` Wi-Fi/AP broadcasts, `ON_RESUME` probe) + in-app `Settings.Panel.ACTION_WIFI` prompt | Fixes offline Wi-Fi/Hotspot detection without requiring `NET_CAPABILITY_INTERNET` and auto-resumes user flows |
 | 2026-12-01 | Laptop-side offline JS QR generator + phone camera scan (`POST /api/pair/request`, `GET /api/pair/status`) + unified single-screen web UI | Replaces impractical laptop-webcam QR scanning with natural phone-scans-laptop QR pairing and 1-click unified transfers |
+| 2026-12-01 | Cancel HTTP upload/download via tracked `Job` + client `Socket` close + `MultipartStreamParser` `shouldCancel` & `finally` abort | Ensures Cancel Transfer stops browser uploads/downloads immediately and deletes `.part` / `MediaStore IS_PENDING` files |
+| 2026-12-01 | RFC1918-validated non-cellular interface fallback (`LocalNetworkManager`) + `TETHER_SETTINGS` `resolveActivity` tablet check + opaque modal dialog (`#111827` 0.97 alpha, `0.74f` scrim) | Fixes Wi-Fi-only tablet detection, hides unsupported Hotspot Settings, stops background text bleed-through, and keeps metrics single-line |
 
 ---
 
@@ -85,3 +87,7 @@
 - [x] Add one-tap in-app `WifiRequiredDialog` (`Settings.Panel.ACTION_WIFI` on API 29+, Hotspot Settings fallback) with auto-dismiss & auto-proceed
 - [x] Replace phone-side Laptop QR with large URL + bookmark hint + `Scan Laptop QR to Pair`, and embed pure-JS offline QR SVG generator + unified Send/Receive screen in `assets/web/index.html`
 - [x] Update `specs/ui-context.md` (§3.2) and add `NetworkStateEvaluatorTest` + `LaptopPairingManagerTest` (with real ZXing decode verification)
+- [x] Fix `Cancel Transfer` for active Laptop HTTP Server uploads/downloads (`LaptopHttpServer`, `MultipartStreamParser`, `TransferCoordinator`) with immediate UI transition & partial file cleanup
+- [x] Fix `ActiveTransferScreen` metrics layout (dedicated `Transferred` row + non-wrapping `Speed`/`Remaining` row with `maxLines = 1, softWrap = false`)
+- [x] Harden `WifiRequiredDialog` modal readability (`0.74f` black scrim + `0.97f` alpha `#111827` elevated surface with `1.dp` `#2AFFFFFF` border)
+- [x] Fix Wi-Fi-only tablet LAN detection (any active non-cellular RFC1918 interface + Ethernet/LinkProperties fallback, distinct `Wi-Fi On · Connect to a network` state, hide unsupported `Hotspot Settings`) & expand unit tests

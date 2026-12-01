@@ -72,6 +72,7 @@ class LocalNetworkManager(
     val networkState: StateFlow<LocalNetworkState> = _networkState.asStateFlow()
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var ethernetCallback: ConnectivityManager.NetworkCallback? = null
     private var wifiReceiver: BroadcastReceiver? = null
 
     init {
@@ -112,6 +113,11 @@ class LocalNetworkManager(
         }
         networkCallback = null
 
+        ethernetCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        ethernetCallback = null
+
         wifiReceiver?.let { receiver ->
             runCatching { appContext.unregisterReceiver(receiver) }
         }
@@ -122,9 +128,6 @@ class LocalNetworkManager(
     private fun registerMonitors() {
         val cm = connectivityManager
         if (cm != null) {
-            val request = NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .build()
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     refreshAsync()
@@ -139,9 +142,31 @@ class LocalNetworkManager(
                     refreshAsync()
                 }
             }
+            val wifiRequest = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
             runCatching {
-                cm.registerNetworkCallback(request, callback)
+                cm.registerNetworkCallback(wifiRequest, callback)
                 networkCallback = callback
+            }
+
+            val ethCallback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    refreshAsync()
+                }
+                override fun onLost(network: Network) {
+                    refreshAsync()
+                }
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                    refreshAsync()
+                }
+            }
+            val ethRequest = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+                .build()
+            runCatching {
+                cm.registerNetworkCallback(ethRequest, ethCallback)
+                ethernetCallback = ethCallback
             }
         }
 
@@ -175,16 +200,22 @@ class LocalNetworkManager(
 
     private fun probeSnapshot(): NetworkSnapshot {
         val cm = connectivityManager
-        val wifiNetwork = findWifiNetwork(cm)
+        val wifiNetwork = findLocalLanNetwork(cm)
         val wifiCaps = if (wifiNetwork != null) cm?.getNetworkCapabilities(wifiNetwork) else null
         val activeCaps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
         val hasInternet = activeCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
         val isWifiEnabled = runCatching { wifiManager?.isWifiEnabled == true }.getOrDefault(false)
         val linkPropsWifiIp = extractIpv4FromLinkProperties(cm, wifiNetwork)
+            ?: extractAnyNonCellularLinkPropsIpv4(cm)
         val ifaceScan = scanNetworkInterfaces()
 
-        val apEnabled = apStateFromBroadcast ?: isWifiApEnabledReflect() || ifaceScan.hotspot != null
+        val apExplicit = apStateFromBroadcast ?: isWifiApEnabledReflect()
+        val hasDedicatedHotspotIface = ifaceScan.hotspot?.let {
+            it.ifaceName.startsWith("ap") || it.ifaceName.startsWith("swlan") || it.ifaceName.startsWith("softap")
+        } == true
+        val apEnabled = apExplicit || hasDedicatedHotspotIface
+
         val wifiIpv4 = linkPropsWifiIp?.hostAddress ?: ifaceScan.wifi?.address?.hostAddress
         val hotspotIpv4 = ifaceScan.hotspot?.address?.hostAddress
             ?: if (apEnabled && !isWifiEnabled) ifaceScan.wifi?.address?.hostAddress else null
@@ -225,15 +256,41 @@ class LocalNetworkManager(
     }
 
     @Suppress("DEPRECATION")
-    private fun findWifiNetwork(cm: ConnectivityManager?): Network? {
+    private fun findLocalLanNetwork(cm: ConnectivityManager?): Network? {
         if (cm == null) return null
         val active = cm.activeNetwork
-        if (active != null && cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+        val activeCaps = active?.let { cm.getNetworkCapabilities(it) }
+        if (activeCaps != null &&
+            !activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            !activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            (activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        ) {
             return active
         }
         return cm.allNetworks.firstOrNull { net ->
-            cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            val caps = cm.getNetworkCapabilities(net) ?: return@firstOrNull false
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractAnyNonCellularLinkPropsIpv4(cm: ConnectivityManager?): InetAddress? {
+        if (cm == null) return null
+        for (net in cm.allNetworks) {
+            val caps = cm.getNetworkCapabilities(net) ?: continue
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            ) {
+                continue
+            }
+            val found = extractIpv4FromLinkProperties(cm, net)
+            if (found != null) return found
+        }
+        return null
     }
 
     private fun extractIpv4FromLinkProperties(cm: ConnectivityManager?, network: Network?): InetAddress? {
@@ -241,7 +298,12 @@ class LocalNetworkManager(
         val lp = runCatching { cm.getLinkProperties(network) }.getOrNull() ?: return null
         return lp.linkAddresses
             .mapNotNull { it.address as? Inet4Address }
-            .firstOrNull { !it.isLoopbackAddress && !it.isMulticastAddress }
+            .firstOrNull { addr ->
+                !addr.isLoopbackAddress &&
+                    !addr.isMulticastAddress &&
+                    !addr.isLinkLocalAddress &&
+                    NetworkStateEvaluator.isPrivateRfc1918Ipv4(addr.hostAddress)
+            }
     }
 
     @Suppress("DEPRECATION")
@@ -284,31 +346,36 @@ class LocalNetworkManager(
                 val iface = interfaces.nextElement()
                 if (!iface.isUp || iface.isLoopback) continue
                 val name = iface.name.orEmpty().lowercase()
-                if (
-                    name.startsWith("rmnet") ||
-                    name.startsWith("ccmni") ||
-                    name.startsWith("tun") ||
-                    name.startsWith("dummy") ||
-                    name.startsWith("v4-")
-                ) continue
+                if (isExcludedNonLanInterface(name)) continue
 
                 for (ifaceAddr: InterfaceAddress in iface.interfaceAddresses) {
                     val addr = ifaceAddr.address
-                    if (addr !is Inet4Address || addr.isLoopbackAddress || addr.isMulticastAddress) continue
-                    val siteRank = if (addr.isSiteLocalAddress) 0 else 10
+                    if (
+                        addr !is Inet4Address ||
+                        addr.isLoopbackAddress ||
+                        addr.isMulticastAddress ||
+                        addr.isLinkLocalAddress
+                    ) continue
+                    val hostAddress = addr.hostAddress ?: continue
+                    if (!NetworkStateEvaluator.isPrivateRfc1918Ipv4(hostAddress)) continue
 
                     when {
                         name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("softap") -> {
-                            hotspotList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, siteRank))
+                            hotspotList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, priority = 0))
                         }
                         name == "wlan1" || name == "wlan2" -> {
-                            hotspotList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, siteRank + 2))
+                            hotspotList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, priority = 2))
+                            wifiList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, priority = 2))
                         }
-                        name.startsWith("wlan") -> {
-                            wifiList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, siteRank))
+                        name.startsWith("wlan") || name.startsWith("wlp") || name.startsWith("mlan") || name.startsWith("tiwlan") -> {
+                            wifiList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, priority = 0))
                         }
                         name.startsWith("eth") -> {
-                            wifiList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, siteRank + 1))
+                            wifiList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, priority = 1))
+                        }
+                        else -> {
+                            // Accept any active non-cellular interface holding a local private IPv4
+                            wifiList.add(IfaceEntry(name, addr, ifaceAddr.broadcast, priority = 3))
                         }
                     }
                 }
@@ -318,6 +385,23 @@ class LocalNetworkManager(
                 hotspot = hotspotList.minByOrNull { it.priority }
             )
         }.getOrDefault(InterfaceScanResult(null, null))
+    }
+
+    private fun isExcludedNonLanInterface(name: String): Boolean {
+        return name == "lo" ||
+            name.startsWith("rmnet") ||
+            name.startsWith("ccmni") ||
+            name.startsWith("ril") ||
+            name.startsWith("clat") ||
+            name.startsWith("v4-") ||
+            name.startsWith("tun") ||
+            name.startsWith("tap") ||
+            name.startsWith("ppp") ||
+            name.startsWith("ipsec") ||
+            name.startsWith("dummy") ||
+            name.startsWith("sit") ||
+            name.startsWith("ip6tnl") ||
+            name.startsWith("ifb")
     }
 
     companion object {

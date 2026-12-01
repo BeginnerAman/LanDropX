@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.landropx.engine.model.Formatters
 import com.landropx.engine.model.PeerDevice
 import com.landropx.platform.discovery.DiscoveryMode
@@ -585,21 +588,50 @@ private fun QuickSourceCard(
 fun WifiRequiredDialog(
     statusLabel: String,
     isConnecting: Boolean,
+    showHotspotButton: Boolean = true,
     onTurnOnWifi: () -> Unit,
     onOpenHotspotSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        GlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 24.dp,
-            accentGlow = LanColors.AccentWarningGlow,
-            borderColor = LanColors.AccentWarning.copy(alpha = 0.45f),
-            contentPadding = PaddingValues(20.dp)
+    val modalShape = RoundedCornerShape(24.dp)
+    val modalSurface = LanColors.BgElevated.copy(alpha = 0.97f)
+    val modalBorder = Color(0x2AFFFFFF)
+    val primaryActionShape = RoundedCornerShape(16.dp)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.74f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .clip(modalShape)
+                    .background(modalSurface, modalShape)
+                    .border(width = 1.dp, color = modalBorder, shape = modalShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -621,66 +653,80 @@ fun WifiRequiredDialog(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isConnecting) "Connecting to Wi-Fi..." else "Wi-Fi or Hotspot Required",
-                            style = LanTypography.headlineSmall
+                            text = if (isConnecting) "Connect to Wi-Fi" else "Wi-Fi or Hotspot Required",
+                            style = LanTypography.headlineSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = statusLabel,
                             style = LanTypography.labelSmall,
-                            color = LanColors.AccentWarning
+                            color = LanColors.AccentWarning,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 Text(
-                    text = "Wi-Fi or Hotspot is required for offline transfer. No internet connection is needed.",
+                    text = if (isConnecting) {
+                        "Wi-Fi is turned on. Connect to a Wi-Fi network or router for offline transfer. No internet connection is needed."
+                    } else {
+                        "Wi-Fi or Hotspot is required for offline transfer. No internet connection is needed."
+                    },
                     style = LanTypography.bodyMedium,
                     color = LanColors.TextSecondary
                 )
 
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 16.dp,
-                    accentGlow = LanColors.AccentPrimaryGlow,
-                    borderColor = LanColors.AccentPrimary.copy(alpha = 0.45f),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    onClick = onTurnOnWifi
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(primaryActionShape)
+                        .background(Color(0xFF0E2A3F), primaryActionShape)
+                        .border(1.dp, LanColors.AccentPrimary.copy(alpha = 0.50f), primaryActionShape)
+                        .clickable(onClick = onTurnOnWifi)
+                        .padding(vertical = 14.dp, horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(
-                            iconRes = LucideIconRes.Wifi,
-                            contentDescription = null,
-                            tint = LanColors.AccentPrimary,
-                            size = 18.dp
-                        )
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text(
-                            text = "Turn On Wi-Fi",
-                            style = LanTypography.titleMedium,
-                            color = LanColors.AccentPrimary
-                        )
-                    }
+                    LucideIcon(
+                        iconRes = LucideIconRes.Wifi,
+                        contentDescription = null,
+                        tint = LanColors.AccentPrimary,
+                        size = 18.dp
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = if (isConnecting) "Choose Wi-Fi Network" else "Turn On Wi-Fi",
+                        style = LanTypography.titleMedium,
+                        color = LanColors.AccentPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StatusPill(
-                        label = "Hotspot Settings",
-                        iconRes = LucideIconRes.Smartphone,
-                        accentColor = LanColors.AccentSuccess,
-                        onClick = onOpenHotspotSettings
-                    )
+                    if (showHotspotButton) {
+                        StatusPill(
+                            label = "Hotspot Settings",
+                            iconRes = LucideIconRes.Smartphone,
+                            accentColor = LanColors.AccentSuccess,
+                            backgroundColor = Color(0xFF182234),
+                            borderColor = Color(0x30FFFFFF),
+                            onClick = onOpenHotspotSettings
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
                     StatusPill(
                         label = "Cancel",
                         iconRes = LucideIconRes.Close,
                         accentColor = LanColors.TextSecondary,
+                        backgroundColor = Color(0xFF182234),
+                        borderColor = Color(0x30FFFFFF),
                         onClick = onDismiss
                     )
                 }

@@ -54,8 +54,9 @@
 - **100% Distraction-Free Focus:**
   - Header: Target/Source device name + connection mode pill (`5 GHz Direct` / `2.4 GHz` / `Hotspot` / `Browser`).
   - Payload card: File-type Lucide icon + active filename + queue counter (`File 2 of 6`).
-  - Progress zone: Smooth linear/rounded progress bar (`0%–100%`) + tabular live metrics: speed (`48.2 MB/s`), transferred/total (`420 MB / 1.1 GB`), remaining time (`00:14`).
-  - Bottom action: Clear **Cancel** button (`x` icon).
+  - Progress zone: Smooth linear/rounded progress bar (`0%–100%`), dedicated single-line `Transferred` row below progress bar, and balanced 2-column `Speed` / `Remaining` row (`maxLines = 1, softWrap = false`, `tnum` tabular numerals).
+  - Bottom action: Clear **Cancel** button (`x` icon) supporting both Phone-to-Phone TCP and Laptop HTTP transfers.
+- **Modal Dialog Surface Rule:** All modal dialogs (`WifiRequiredDialog`) use a strong dark scrim (`Black @ 74%`) and an opaque elevated surface (`#111827 @ 97%`, `1.dp` `#2AFFFFFF` border, `24.dp` radius) so background content never bleeds through.
 - **HARD RULE:** **ZERO ads, zero banners, zero promotional cards** anywhere on this screen.
 
 ### 3.4 Transfer Complete Screen
