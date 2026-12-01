@@ -58,7 +58,7 @@ class NetworkStateEvaluatorTest {
     }
 
     @Test
-    fun `wifi enabled without ipv4 prompts connecting to network and blocks transfer until ready`() {
+    fun `wifi enabled without router ipv4 is ready for wifi direct p2p transfer`() {
         val state = NetworkStateEvaluator.evaluate(
             LocalNetworkInput(
                 isWifiEnabled = true,
@@ -73,9 +73,10 @@ class NetworkStateEvaluatorTest {
             )
         )
 
-        assertFalse(state.isReadyForTransfer)
+        assertTrue(state.isReadyForTransfer)
+        assertFalse(state.hasLocalNetworkIp)
         assertTrue(state.isWifiEnabled)
-        assertEquals("Wi-Fi On · Connect to a network", state.linkStatus.label)
+        assertEquals("Wi-Fi Direct · Ready", state.linkStatus.label)
         assertNull(state.localIp)
     }
 
@@ -127,7 +128,7 @@ class NetworkStateEvaluatorTest {
         )
 
         assertFalse(state.isReadyForTransfer)
-        assertEquals("Wi-Fi / Hotspot Off", state.linkStatus.label)
+        assertEquals("Wi-Fi Off", state.linkStatus.label)
         assertNull(state.localIp)
     }
 
@@ -150,6 +151,6 @@ class NetworkStateEvaluatorTest {
         assertFalse(state.isReadyForTransfer)
         assertFalse(state.isWifiEnabled)
         assertEquals(LinkBand.OFFLINE, state.linkStatus.band)
-        assertEquals("Wi-Fi / Hotspot Off", state.linkStatus.label)
+        assertEquals("Wi-Fi Off", state.linkStatus.label)
     }
 }

@@ -17,7 +17,8 @@ class TrustedDeviceModelsTest {
                 authToken = "tok-secret-01",
                 lastIp = "192.168.1.24",
                 lastPort = 47822,
-                lastSeenMs = 1700000000000L
+                lastSeenMs = 1700000000000L,
+                p2pAddress = "02:1a:11:22:33:44"
             )
         )
         val json = TrustedDeviceCodec.encodeList(records)
@@ -59,5 +60,21 @@ class TrustedDeviceModelsTest {
         assertEquals("u-nearby", merged[2].deviceId)
         assertFalse(merged[2].isTrusted)
         assertTrue(merged[2].isOnline)
+    }
+
+    @Test
+    fun `merge matches trusted device by wifi direct p2pAddress when discovered offline of router`() {
+        val trusted = listOf(
+            TrustedDeviceRecord("t-p2p", "Galaxy Phone", "tok3", null, 47822, 300L, p2pAddress = "02:aa:bb:cc:dd:ee")
+        )
+        val discovered = listOf(
+            PeerDevice("p2p:02:aa:bb:cc:dd:ee", "Galaxy Phone", isTrusted = false, isOnline = true, p2pAddress = "02:aa:bb:cc:dd:ee")
+        )
+        val merged = TrustedDeviceCodec.mergeWithDiscovered(trusted, discovered)
+        assertEquals(1, merged.size)
+        assertEquals("t-p2p", merged[0].deviceId)
+        assertTrue(merged[0].isTrusted)
+        assertTrue(merged[0].isOnline)
+        assertEquals("02:aa:bb:cc:dd:ee", merged[0].p2pAddress)
     }
 }

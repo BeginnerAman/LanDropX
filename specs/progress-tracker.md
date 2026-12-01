@@ -80,6 +80,7 @@
 | 2026-12-01 | RFC1918-validated non-cellular interface fallback (`LocalNetworkManager`) + `TETHER_SETTINGS` `resolveActivity` tablet check + opaque modal dialog (`#111827` 0.97 alpha, `0.74f` scrim) | Fixes Wi-Fi-only tablet detection, hides unsupported Hotspot Settings, stops background text bleed-through, and keeps metrics single-line |
 | 2026-12-01 | Byte-offset TCP resume (`ControlMessage.Accept.resumeOffsets` + `pauseForResume` / `ResumableSendSession`), `PeerActionDialog` on tap/hold, and auto-cleared outbound queue | Fixes Trusted Device re-sending completed files, enables true byte-offset resume on unexpected disconnects, and gives clear Remove Device UI |
 | 2026-12-01 | `WifiManager.WifiLock` (`FULL_LOW_LATENCY`/`FULL_HIGH_PERF`), 2 MB TCP socket buffers pre-bind/connect, 256–512 KB stream buffers, pipelined ACKs & 8 MB UI progress delta | Maximizes 5 GHz / Wi-Fi 6 / Hotspot transfer speeds while keeping low-RAM clamp (`64 KB`) and smooth UI responsiveness |
+| 2026-12-01 | Wi-Fi Direct (`WifiP2pManager`) discovery, `_landropx._tcp` DNS-SD TXT & automatic P2P group connection with UDP client-to-GO beacon | Enables zero-router, zero-hotspot Phone-to-Phone transfers when both devices simply have Wi-Fi ON |
 
 ---
 
@@ -95,3 +96,4 @@
 - [x] Fix Wi-Fi-only tablet LAN detection (any active non-cellular RFC1918 interface + Ethernet/LinkProperties fallback, distinct `Wi-Fi On · Connect to a network` state, hide unsupported `Hotspot Settings`) & expand unit tests
 - [x] Fix `WifiRequiredDialog` title truncation, add `PeerActionDialog` (Hold for Remove Device / Send / Resume), clear completed queue & support true byte-offset resume on interrupted transfers
 - [x] Tune transfer engine speed (`WifiLock`, 2 MB TCP buffers pre-bind/connect, 256–512 KB chunk/storage buffers, pipelined `FileAck`s, throttled UI recompositions) & verify in CI
+- [x] Add full **Wi-Fi Direct (`WifiDirectManager`)** Phone-to-Phone mode (zero router, zero hotspot — both phones only need Wi-Fi ON; `p2pAddress` saved in `TrustedDeviceRecord`; Laptop Mode gates cleanly on local Wi-Fi IP)

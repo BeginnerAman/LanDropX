@@ -6,6 +6,7 @@ import com.landropx.data.TrustedDeviceRepository
 import com.landropx.platform.AdSlotProvider
 import com.landropx.platform.GuardedAdSlotProvider
 import com.landropx.platform.discovery.LocalDiscoveryManager
+import com.landropx.platform.discovery.WifiDirectManager
 import com.landropx.platform.network.LocalNetworkManager
 import com.landropx.platform.server.LaptopHttpServer
 import com.landropx.platform.storage.StorageManager
@@ -19,6 +20,7 @@ class AppContainer(appContext: Context) {
     val storageManager = StorageManager(appContext)
     val trustedRepository = TrustedDeviceRepository(appContext)
     val discoveryManager = LocalDiscoveryManager(appContext, networkManager)
+    val wifiDirectManager = WifiDirectManager(appContext)
     val tcpEngine = TcpTransferEngine(networkManager, storageManager, trustedRepository)
     val httpServer = LaptopHttpServer(appContext, networkManager, storageManager)
     val adSlotProvider: AdSlotProvider = GuardedAdSlotProvider(networkManager)
@@ -27,6 +29,7 @@ class AppContainer(appContext: Context) {
         appContext = appContext,
         networkManager = networkManager,
         discoveryManager = discoveryManager,
+        wifiDirectManager = wifiDirectManager,
         storageManager = storageManager,
         trustedRepo = trustedRepository,
         tcpEngine = tcpEngine,

@@ -25,7 +25,9 @@ data class LocalNetworkState(
     val recommendedChunkBytes: Int,
     val socketBufferBytes: Int,
     val hasValidatedInternet: Boolean
-)
+) {
+    val hasLocalNetworkIp: Boolean get() = !localIp.isNullOrBlank()
+}
 
 /**
  * Pure-Kotlin offline-first Wi-Fi & Hotspot readiness evaluator.
@@ -98,18 +100,18 @@ object NetworkStateEvaluator {
             }
 
             input.isWifiEnabled || input.hasWifiTransport -> {
-                val profile = AdaptiveBufferAdvisor.advise(LinkBand.WIFI_2_4_GHZ, 0, input.isLowRamDevice)
+                val profile = AdaptiveBufferAdvisor.advise(LinkBand.WIFI_5_GHZ, 0, input.isLowRamDevice)
                 LocalNetworkState(
                     linkStatus = LocalLinkStatus(
-                        band = LinkBand.OFFLINE,
-                        label = "Wi-Fi On · Connect to a network",
+                        band = LinkBand.WIFI_5_GHZ,
+                        label = "Wi-Fi Direct · Ready",
                         localIp = null,
-                        isReady = false
+                        isReady = true
                     ),
                     isWifiEnabled = true,
                     isHotspotActive = false,
                     localIp = null,
-                    isReadyForTransfer = false,
+                    isReadyForTransfer = true,
                     recommendedChunkBytes = profile.chunkSizeBytes,
                     socketBufferBytes = profile.socketBufferBytes,
                     hasValidatedInternet = input.hasValidatedInternet
@@ -121,7 +123,7 @@ object NetworkStateEvaluator {
                 LocalNetworkState(
                     linkStatus = LocalLinkStatus(
                         band = LinkBand.OFFLINE,
-                        label = "Wi-Fi / Hotspot Off",
+                        label = "Wi-Fi Off",
                         localIp = null,
                         isReady = false
                     ),

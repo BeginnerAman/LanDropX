@@ -244,9 +244,15 @@ private fun HomeTopBar(
                     style = LanTypography.labelSmall,
                     color = LanColors.TextMuted
                 )
+            } else if (linkStatus.isReady) {
+                Text(
+                    text = "Direct Wi-Fi P2P · No router needed",
+                    style = LanTypography.labelSmall,
+                    color = LanColors.TextMuted
+                )
             } else {
                 Text(
-                    text = "Enable Wi-Fi or Hotspot · Tap to refresh",
+                    text = "Turn on Wi-Fi on both phones",
                     style = LanTypography.labelSmall,
                     color = LanColors.AccentWarning
                 )

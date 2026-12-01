@@ -11,7 +11,8 @@ data class TrustedDeviceRecord(
     val authToken: String,
     val lastIp: String? = null,
     val lastPort: Int = 47822,
-    val lastSeenMs: Long = 0L
+    val lastSeenMs: Long = 0L,
+    val p2pAddress: String? = null
 )
 
 /**
@@ -52,7 +53,8 @@ object TrustedDeviceCodec {
                     "authToken" to r.authToken,
                     "lastIp" to r.lastIp,
                     "lastPort" to r.lastPort,
-                    "lastSeenMs" to r.lastSeenMs
+                    "lastSeenMs" to r.lastSeenMs,
+                    "p2pAddress" to r.p2pAddress
                 )
             }
         )
@@ -73,7 +75,8 @@ object TrustedDeviceCodec {
                 val ip = map["lastIp"] as? String
                 val port = (map["lastPort"] as? Number)?.toInt() ?: 47822
                 val lastSeen = (map["lastSeenMs"] as? Number)?.toLong() ?: 0L
-                TrustedDeviceRecord(id, name, token, ip, port, lastSeen)
+                val p2pAddr = (map["p2pAddress"] as? String)?.takeIf { it.isNotBlank() }
+                TrustedDeviceRecord(id, name, token, ip, port, lastSeen, p2pAddr)
             }
         }.getOrDefault(emptyList())
     }
@@ -83,31 +86,41 @@ object TrustedDeviceCodec {
         discoveredOnline: List<PeerDevice>
     ): List<PeerDevice> {
         val onlineById = discoveredOnline.associateBy { it.deviceId }
+        val onlineByP2p = discoveredOnline.mapNotNull { peer ->
+            peer.p2pAddress?.takeIf { it.isNotBlank() }?.let { it to peer }
+        }.toMap()
         val merged = ArrayList<PeerDevice>()
         val seenIds = HashSet<String>()
+        val seenP2p = HashSet<String>()
 
         // 1. Trusted devices first (online trusted peers prioritized at the front)
         val sortedTrusted = trusted.sortedWith(
-            compareByDescending<TrustedDeviceRecord> { onlineById.containsKey(it.deviceId) }
-                .thenByDescending { it.lastSeenMs }
+            compareByDescending<TrustedDeviceRecord> {
+                onlineById.containsKey(it.deviceId) || (!it.p2pAddress.isNullOrBlank() && onlineByP2p.containsKey(it.p2pAddress))
+            }.thenByDescending { it.lastSeenMs }
         )
         for (record in sortedTrusted) {
-            val live = onlineById[record.deviceId]
+            val live = onlineById[record.deviceId] ?: record.p2pAddress?.let { onlineByP2p[it] }
             seenIds.add(record.deviceId)
+            live?.deviceId?.let { seenIds.add(it) }
+            val resolvedP2p = live?.p2pAddress ?: record.p2pAddress
+            if (!resolvedP2p.isNullOrBlank()) seenP2p.add(resolvedP2p)
             merged.add(
                 PeerDevice(
                     deviceId = record.deviceId,
                     name = live?.name ?: record.name,
                     isTrusted = true,
                     isOnline = live != null,
-                    ipAddress = live?.ipAddress ?: record.lastIp
+                    ipAddress = live?.ipAddress ?: record.lastIp,
+                    p2pAddress = resolvedP2p
                 )
             )
         }
 
         // 2. Newly discovered untrusted nearby devices
         for (peer in discoveredOnline) {
-            if (seenIds.add(peer.deviceId)) {
+            val p2pMatch = !peer.p2pAddress.isNullOrBlank() && !seenP2p.add(peer.p2pAddress)
+            if (seenIds.add(peer.deviceId) && !p2pMatch) {
                 merged.add(peer.copy(isTrusted = false))
             }
         }

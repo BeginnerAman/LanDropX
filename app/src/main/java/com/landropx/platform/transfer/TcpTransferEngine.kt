@@ -135,7 +135,8 @@ class TcpTransferEngine(
         localDeviceName: String,
         files: List<OutboundFile>,
         callbacks: TransferSessionCallbacks,
-        knownPeerId: String? = null
+        knownPeerId: String? = null,
+        knownP2pAddress: String? = null
     ) = withContext(Dispatchers.IO) {
         if (files.isEmpty()) return@withContext
         cancelFlag.set(false)
@@ -156,7 +157,7 @@ class TcpTransferEngine(
         val requestedPairToken = if (authProof.isBlank()) TrustedDeviceCodec.generateRandomToken(16) else ""
 
         try {
-            networkManager.bindToLocalWifi(socket)
+            networkManager.bindToLocalWifi(socket, host)
             socket.soTimeout = 30_000
             socket.tcpNoDelay = true
             socket.setPerformancePreferences(0, 1, 2)
@@ -294,6 +295,7 @@ class TcpTransferEngine(
 
             TransferProtocol.writeControlMessage(out, ControlMessage.Done)
             if (peerDeviceId.isNotBlank() && tokenToPersist.isNotBlank()) {
+                val prevP2p = trustedRepo.findById(peerDeviceId)?.p2pAddress
                 trustedRepo.saveOrUpdateTrusted(
                     TrustedDeviceRecord(
                         deviceId = peerDeviceId,
@@ -301,7 +303,8 @@ class TcpTransferEngine(
                         authToken = tokenToPersist,
                         lastIp = host,
                         lastPort = port,
-                        lastSeenMs = System.currentTimeMillis()
+                        lastSeenMs = System.currentTimeMillis(),
+                        p2pAddress = knownP2pAddress ?: prevP2p
                     )
                 )
             }

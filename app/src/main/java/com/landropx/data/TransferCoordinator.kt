@@ -21,6 +21,7 @@ import com.landropx.platform.discovery.DiscoveredEndpoint
 import com.landropx.platform.discovery.DiscoveryMode
 import com.landropx.platform.discovery.LocalDiscoveryManager
 import com.landropx.platform.discovery.PairingUri
+import com.landropx.platform.discovery.WifiDirectManager
 import com.landropx.platform.network.LocalNetworkManager
 import com.landropx.platform.server.BrowserServerDelegate
 import com.landropx.platform.server.LaptopHttpServer
@@ -70,6 +71,7 @@ class TransferCoordinator(
     private val appContext: Context,
     private val networkManager: LocalNetworkManager,
     private val discoveryManager: LocalDiscoveryManager,
+    private val wifiDirectManager: WifiDirectManager,
     private val storageManager: StorageManager,
     private val trustedRepo: TrustedDeviceRepository,
     private val tcpEngine: TcpTransferEngine,
@@ -87,13 +89,48 @@ class TransferCoordinator(
         .map { it.linkStatus }
         .stateIn(scope, SharingStarted.Eagerly, networkManager.currentLinkStatus())
 
-    val discoveryMode: StateFlow<DiscoveryMode> = discoveryManager.mode
+    val discoveryMode: StateFlow<DiscoveryMode> = combine(
+        discoveryManager.mode,
+        networkState,
+        wifiDirectManager.p2pPeers
+    ) { mode, net, p2p ->
+        if (!net.hasLocalNetworkIp && net.isWifiEnabled && p2p.isNotEmpty()) {
+            DiscoveryMode.WIFI_DIRECT
+        } else if (!net.hasLocalNetworkIp && net.isWifiEnabled && mode == DiscoveryMode.NSD) {
+            DiscoveryMode.WIFI_DIRECT
+        } else {
+            mode
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, DiscoveryMode.IDLE)
 
     val discoveredPeers: StateFlow<List<PeerDevice>> = combine(
         trustedRepo.trustedDevices,
-        discoveryManager.peers
-    ) { trusted, online ->
-        TrustedDeviceCodec.mergeWithDiscovered(trusted, online)
+        discoveryManager.peers,
+        wifiDirectManager.p2pPeers
+    ) { trusted, lanOnline, p2pOnline ->
+        val p2pDevices = p2pOnline.map { p ->
+            PeerDevice(
+                deviceId = p.lanDropDeviceId ?: "p2p:${p.deviceAddress}",
+                name = p.deviceName,
+                isTrusted = false,
+                isOnline = true,
+                ipAddress = null,
+                p2pAddress = p.deviceAddress
+            )
+        }
+        val lanById = lanOnline.associateBy { it.deviceId }
+        val p2pById = p2pDevices.associateBy { it.deviceId }
+        val combinedIds = (lanById.keys + p2pById.keys).distinct()
+        val combinedOnline = combinedIds.mapNotNull { id ->
+            val lan = lanById[id]
+            val p2p = p2pById[id]
+            when {
+                lan != null && p2p != null -> lan.copy(p2pAddress = p2p.p2pAddress)
+                lan != null -> lan
+                else -> p2p
+            }
+        }
+        TrustedDeviceCodec.mergeWithDiscovered(trusted, combinedOnline)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val _pendingOutboundFiles = MutableStateFlow<List<OutboundFile>>(emptyList())
@@ -160,6 +197,31 @@ class TransferCoordinator(
     val events: SharedFlow<TransferEvent> = _events.asSharedFlow()
 
     init {
+        wifiDirectManager.setOnGroupFormedListener { isGroupOwner, groupOwnerIp ->
+            networkManager.refreshAsync()
+            if (_isReceiving.value) {
+                if (!groupOwnerIp.isNullOrBlank()) {
+                    _receivePairingUri.value = PairingUri.build(
+                        groupOwnerIp,
+                        tcpEngine.boundPort,
+                        localDeviceId,
+                        localDeviceName,
+                        sessionPin
+                    )
+                }
+                if (!isGroupOwner && !groupOwnerIp.isNullOrBlank()) {
+                    scope.launch(Dispatchers.IO) {
+                        discoveryManager.sendImmediateBeacon(
+                            targetIp = groupOwnerIp,
+                            deviceId = localDeviceId,
+                            deviceName = localDeviceName,
+                            tcpPort = tcpEngine.boundPort
+                        )
+                    }
+                }
+            }
+        }
+
         scope.launch {
             networkState.collect { state ->
                 if (!_browserServer.value.isRunning) {
@@ -336,13 +398,20 @@ class TransferCoordinator(
             advertiseSelf = _isReceiving.value,
             browsePeers = true
         )
+        wifiDirectManager.startDiscovery(
+            scope = scope,
+            localDeviceId = localDeviceId,
+            localDeviceName = localDeviceName,
+            tcpPort = port,
+            advertiseService = _isReceiving.value
+        )
     }
 
     fun startReceiving() {
         val snap = networkManager.snapshot()
         val port = tcpEngine.startListening(scope, localDeviceId, localDeviceName, sessionCallbacks)
         _isReceiving.value = true
-        val ip = snap.linkStatus.localIp ?: "192.168.1.x"
+        val ip = snap.linkStatus.localIp ?: wifiDirectManager.connectionInfo.value.groupOwnerIp ?: "192.168.49.1"
         _receivePairingUri.value = PairingUri.build(ip, port, localDeviceId, localDeviceName, sessionPin)
         discoveryManager.start(
             scope = scope,
@@ -352,6 +421,13 @@ class TransferCoordinator(
             advertiseSelf = true,
             browsePeers = true
         )
+        wifiDirectManager.startDiscovery(
+            scope = scope,
+            localDeviceId = localDeviceId,
+            localDeviceName = localDeviceName,
+            tcpPort = port,
+            advertiseService = true
+        )
         TransferForegroundService.ensureRunning(appContext)
     }
 
@@ -360,6 +436,7 @@ class TransferCoordinator(
         tcpEngine.stopListening()
         if (!_browserServer.value.isRunning) {
             discoveryManager.stop()
+            wifiDirectManager.stopDiscovery()
         }
     }
 
@@ -426,15 +503,51 @@ class TransferCoordinator(
     }
 
     private fun sendToPeerEndpoint(peer: PeerDevice, files: List<OutboundFile>) {
-        val ep = discoveryManager.findEndpoint(peer.deviceId)
-        if (ep != null) {
-            sendToEndpoint(ep, files)
+        if (files.isEmpty()) {
+            _events.tryEmit(TransferEvent.ShowNotice("Select at least one file or APK first"))
             return
         }
+        val net = networkManager.snapshot().state
+        val ep = discoveryManager.findEndpoint(peer.deviceId)
+        if (ep != null && (net.hasLocalNetworkIp || ep.ipAddress.startsWith("192.168.49."))) {
+            sendToEndpoint(ep, files, knownP2pAddress = peer.p2pAddress)
+            return
+        }
+
         val saved = trustedRepo.findById(peer.deviceId)
+        val p2pAddr = peer.p2pAddress ?: saved?.p2pAddress
+        if (!p2pAddr.isNullOrBlank()) {
+            _events.tryEmit(TransferEvent.ShowNotice("Connecting to ${peer.name} via Wi-Fi Direct..."))
+            startPeerBrowsing()
+            scope.launch {
+                val res = wifiDirectManager.connectAndResolveTargetIp(
+                    peerAddress = p2pAddr,
+                    expectedDeviceId = peer.deviceId,
+                    waitForClientBeaconIp = { expectedId -> discoveryManager.awaitPeerIp(expectedId) }
+                )
+                res.onSuccess { resolvedIp ->
+                    sendToEndpoint(
+                        ep = DiscoveredEndpoint(
+                            deviceId = peer.deviceId,
+                            name = peer.name,
+                            ipAddress = resolvedIp,
+                            port = 47822
+                        ),
+                        files = files,
+                        knownP2pAddress = p2pAddr
+                    )
+                }.onFailure { err ->
+                    _events.tryEmit(
+                        TransferEvent.ShowNotice(err.message ?: "Wi-Fi Direct failed. Open Receive on target.")
+                    )
+                }
+            }
+            return
+        }
+
         val fallbackIp = peer.ipAddress ?: saved?.lastIp
         val fallbackPort = saved?.lastPort ?: 47822
-        if (!fallbackIp.isNullOrBlank()) {
+        if (!fallbackIp.isNullOrBlank() && net.hasLocalNetworkIp) {
             sendToEndpoint(
                 DiscoveredEndpoint(
                     deviceId = peer.deviceId,
@@ -445,7 +558,7 @@ class TransferCoordinator(
                 files
             )
         } else {
-            _events.tryEmit(TransferEvent.ShowNotice("Peer offline. Open Receive on target or use IP fallback."))
+            _events.tryEmit(TransferEvent.ShowNotice("Open Receive on target phone or keep Wi-Fi ON."))
         }
     }
 
@@ -458,7 +571,11 @@ class TransferCoordinator(
         sendToEndpoint(ep)
     }
 
-    private fun sendToEndpoint(ep: DiscoveredEndpoint, files: List<OutboundFile> = _pendingOutboundFiles.value) {
+    private fun sendToEndpoint(
+        ep: DiscoveredEndpoint,
+        files: List<OutboundFile> = _pendingOutboundFiles.value,
+        knownP2pAddress: String? = null
+    ) {
         if (files.isEmpty()) {
             _events.tryEmit(TransferEvent.ShowNotice("Select at least one file or APK first"))
             return
@@ -466,6 +583,7 @@ class TransferCoordinator(
         activeSendPeerId = ep.deviceId
         TransferForegroundService.ensureRunning(appContext)
         discoveryManager.stop()
+        wifiDirectManager.stopDiscovery()
         scope.launch {
             tcpEngine.sendFiles(
                 host = ep.ipAddress,
@@ -474,7 +592,8 @@ class TransferCoordinator(
                 localDeviceName = localDeviceName,
                 files = files,
                 callbacks = sessionCallbacks,
-                knownPeerId = ep.deviceId
+                knownPeerId = ep.deviceId,
+                knownP2pAddress = knownP2pAddress
             )
         }
     }
@@ -531,6 +650,7 @@ class TransferCoordinator(
         stopReceiving()
         toggleBrowserServer(false)
         discoveryManager.stop()
+        wifiDirectManager.stopDiscovery()
     }
 
     private fun appendNote(senderName: String, body: String) {

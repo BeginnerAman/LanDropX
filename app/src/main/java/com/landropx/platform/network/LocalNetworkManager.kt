@@ -97,14 +97,40 @@ class LocalNetworkManager(
 
     override fun currentLinkStatus(): LocalLinkStatus = _networkState.value.linkStatus
 
-    fun bindToLocalWifi(socket: Socket) {
+    fun bindToLocalWifi(socket: Socket, targetHost: String? = null) {
+        if (targetHost != null && targetHost.startsWith("192.168.49.")) {
+            // Wi-Fi Direct group traffic must route over p2p* rather than router wlan0
+            return
+        }
         val network = _snapshotFlow.value.wifiNetwork ?: snapshot().wifiNetwork ?: return
         runCatching { network.bindSocket(socket) }
     }
 
     fun bindToLocalWifi(socket: DatagramSocket) {
+        val hasP2pIface = allLanBroadcastAddresses().any { it.hostAddress?.startsWith("192.168.49.") == true }
+        if (hasP2pIface) return
         val network = _snapshotFlow.value.wifiNetwork ?: snapshot().wifiNetwork ?: return
         runCatching { network.bindSocket(socket) }
+    }
+
+    fun allLanBroadcastAddresses(): List<InetAddress> {
+        return runCatching {
+            val out = ArrayList<InetAddress>()
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+            while (interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                if (!iface.isUp || iface.isLoopback) continue
+                val name = iface.name.orEmpty().lowercase()
+                if (isExcludedNonLanInterface(name)) continue
+                for (ifaceAddr in iface.interfaceAddresses) {
+                    val addr = ifaceAddr.address
+                    if (addr is Inet4Address && NetworkStateEvaluator.isPrivateRfc1918Ipv4(addr.hostAddress)) {
+                        ifaceAddr.broadcast?.let { out.add(it) }
+                    }
+                }
+            }
+            out.distinctBy { it.hostAddress }
+        }.getOrDefault(emptyList())
     }
 
     fun dispose() {

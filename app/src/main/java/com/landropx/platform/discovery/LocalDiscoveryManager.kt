@@ -29,8 +29,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 enum class DiscoveryMode(val label: String) {
     IDLE("Idle"),
-    NSD("mDNS Auto-Discovery"),
-    UDP_FALLBACK("Local Broadcast Fallback"),
+    NSD("Wi-Fi Auto-Discovery"),
+    UDP_FALLBACK("Wi-Fi Broadcast"),
+    WIFI_DIRECT("Wi-Fi Direct"),
     MANUAL_ONLY("Manual IP / QR Mode")
 }
 
@@ -186,6 +187,25 @@ class LocalDiscoveryManager(
         return endpointsByKey.values.firstOrNull { it.deviceId == deviceId }
     }
 
+    suspend fun awaitPeerIp(expectedDeviceId: String?, timeoutMs: Long = 12_000L): String? {
+        val started = System.currentTimeMillis()
+        while (System.currentTimeMillis() - started < timeoutMs) {
+            val matched = if (!expectedDeviceId.isNullOrBlank()) {
+                findEndpoint(expectedDeviceId)?.ipAddress
+            } else {
+                null
+            }
+            val p2pFallback = endpointsByKey.values
+                .filter { it.ipAddress.startsWith("192.168.49.") }
+                .maxByOrNull { it.lastSeenMs }
+                ?.ipAddress
+            val resolved = matched ?: p2pFallback
+            if (!resolved.isNullOrBlank()) return resolved
+            delay(250L)
+        }
+        return null
+    }
+
     private fun registerNsdService(deviceId: String, deviceName: String, tcpPort: Int) {
         val mgr = nsdManager ?: run {
             _mode.value = DiscoveryMode.UDP_FALLBACK
@@ -330,12 +350,29 @@ class LocalDiscoveryManager(
         }
     }
 
+    fun sendImmediateBeacon(targetIp: String, deviceId: String, deviceName: String, tcpPort: Int) {
+        runCatching {
+            val payload = MiniJson.stringify(
+                mapOf(
+                    "t" to "ldx_beacon",
+                    "id" to deviceId,
+                    "name" to deviceName.take(40),
+                    "port" to tcpPort
+                )
+            ).toByteArray(Charsets.UTF_8)
+            val addr = InetAddress.getByName(targetIp)
+            DatagramSocket().use { sock ->
+                sock.broadcast = true
+                sock.send(DatagramPacket(payload, payload.size, addr, TransferProtocol.DEFAULT_UDP_PORT))
+            }
+        }
+    }
+
     private suspend fun broadcastUdpBeacons(deviceId: String, deviceName: String, tcpPort: Int) {
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket().apply {
                 broadcast = true
-                networkManager.bindToLocalWifi(this)
             }
             val payload = MiniJson.stringify(
                 mapOf(
@@ -349,13 +386,15 @@ class LocalDiscoveryManager(
             val globalBroadcast = InetAddress.getByName("255.255.255.255")
             while (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) {
                 val snap = networkManager.snapshot()
-                val targets = listOfNotNull(snap.broadcastAddress, globalBroadcast).distinct()
+                val targets = (listOfNotNull(snap.broadcastAddress) +
+                    networkManager.allLanBroadcastAddresses() +
+                    globalBroadcast).distinctBy { it.hostAddress }
                 for (target in targets) {
                     runCatching {
                         socket.send(DatagramPacket(payload, payload.size, target, TransferProtocol.DEFAULT_UDP_PORT))
                     }
                 }
-                delay(2500L)
+                delay(2000L)
             }
         } catch (_: Throwable) {
             // Non-fatal: manual IP/QR remains available

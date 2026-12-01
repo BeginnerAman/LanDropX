@@ -43,7 +43,8 @@ data class PeerDevice(
     val name: String,
     val isTrusted: Boolean,
     val isOnline: Boolean,
-    val ipAddress: String? = null
+    val ipAddress: String? = null,
+    val p2pAddress: String? = null
 )
 
 data class ActiveTransferState(

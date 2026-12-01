@@ -365,7 +365,7 @@ fun PeerConnectSheet(
                     contentPadding = PaddingValues(16.dp)
                 ) {
                     Text(
-                        text = "Searching local Wi-Fi / Hotspot... Open Receive on the target phone, or enter IP below.",
+                        text = "Searching nearby Wi-Fi & Wi-Fi Direct devices... Keep Wi-Fi ON and open Receive on the target phone.",
                         style = LanTypography.bodyMedium
                     )
                 }
@@ -398,9 +398,16 @@ fun PeerConnectSheet(
                                     Text(text = peer.name, style = LanTypography.titleMedium)
                                     Text(
                                         text = when {
-                                            peer.isTrusted && peer.isOnline -> "Trusted · Auto-Reconnect"
-                                            peer.isTrusted -> "Trusted · ${peer.ipAddress ?: "Saved"}"
-                                            else -> peer.ipAddress ?: "Local LAN"
+                                            peer.isTrusted && peer.isOnline && peer.ipAddress != null ->
+                                                "Trusted · Auto-Reconnect"
+                                            peer.isTrusted && peer.isOnline ->
+                                                "Trusted · Wi-Fi Direct"
+                                            peer.isTrusted ->
+                                                "Trusted · ${peer.ipAddress ?: "Wi-Fi Direct Saved"}"
+                                            peer.ipAddress != null ->
+                                                peer.ipAddress
+                                            else ->
+                                                "Wi-Fi Direct · Nearby"
                                         },
                                         style = LanTypography.labelSmall
                                     )
@@ -529,7 +536,7 @@ fun ReceiveListeningSheet(
             }
 
             Text(
-                text = "Local IP: ${localIp ?: "Unavailable"}:47822",
+                text = if (localIp != null) "Local IP: $localIp:47822" else "Wi-Fi Direct Active · Ready to accept",
                 style = TabularMetricStyle
             )
             StatusPill(
@@ -638,10 +645,8 @@ private fun OpaqueModalContainer(
 @Composable
 fun WifiRequiredDialog(
     statusLabel: String,
-    isConnecting: Boolean,
-    showHotspotButton: Boolean = true,
+    needsRouterForLaptop: Boolean = false,
     onTurnOnWifi: () -> Unit,
-    onOpenHotspotSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val primaryActionShape = RoundedCornerShape(16.dp)
@@ -659,7 +664,7 @@ fun WifiRequiredDialog(
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(
-                    iconRes = if (isConnecting) LucideIconRes.Wifi else LucideIconRes.WifiOff,
+                    iconRes = if (needsRouterForLaptop) LucideIconRes.Wifi else LucideIconRes.WifiOff,
                     contentDescription = null,
                     tint = LanColors.AccentWarning,
                     size = 20.dp
@@ -670,7 +675,7 @@ fun WifiRequiredDialog(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = if (isConnecting) "Connect to Wi-Fi" else "Wi-Fi or Hotspot Required",
+                    text = if (needsRouterForLaptop) "Connect Wi-Fi for Laptop Mode" else "Wi-Fi Required",
                     style = LanTypography.headlineSmall.copy(fontSize = 18.sp, lineHeight = 23.sp),
                     maxLines = 2
                 )
@@ -685,10 +690,10 @@ fun WifiRequiredDialog(
         }
 
         Text(
-            text = if (isConnecting) {
-                "Wi-Fi is turned on. Connect to a Wi-Fi network or router for offline transfer. No internet connection is needed."
+            text = if (needsRouterForLaptop) {
+                "Connect phone and laptop to the same Wi-Fi network so your laptop browser can open the transfer URL."
             } else {
-                "Wi-Fi or Hotspot is required for offline transfer. No internet connection is needed."
+                "Turn on Wi-Fi on both phones for direct offline transfer. No router or hotspot is needed."
             },
             style = LanTypography.bodyMedium,
             color = LanColors.TextSecondary
@@ -713,7 +718,7 @@ fun WifiRequiredDialog(
             )
             Spacer(modifier = Modifier.size(8.dp))
             Text(
-                text = if (isConnecting) "Choose Wi-Fi Network" else "Turn On Wi-Fi",
+                text = if (needsRouterForLaptop) "Choose Wi-Fi Network" else "Turn On Wi-Fi",
                 style = LanTypography.titleMedium,
                 color = LanColors.AccentPrimary,
                 maxLines = 1,
@@ -723,20 +728,9 @@ fun WifiRequiredDialog(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (showHotspotButton) {
-                StatusPill(
-                    label = "Hotspot Settings",
-                    iconRes = LucideIconRes.Smartphone,
-                    accentColor = LanColors.AccentSuccess,
-                    backgroundColor = Color(0xFF182234),
-                    borderColor = Color(0x30FFFFFF),
-                    onClick = onOpenHotspotSettings
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
             StatusPill(
                 label = "Cancel",
                 iconRes = LucideIconRes.Close,

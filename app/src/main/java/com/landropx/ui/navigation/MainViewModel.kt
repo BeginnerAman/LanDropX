@@ -79,6 +79,9 @@ class MainViewModel(
     private val _showWifiRequiredDialog = MutableStateFlow(false)
     val showWifiRequiredDialog: StateFlow<Boolean> = _showWifiRequiredDialog.asStateFlow()
 
+    private val _wifiPromptRequiresLanIp = MutableStateFlow(false)
+    val wifiPromptRequiresLanIp: StateFlow<Boolean> = _wifiPromptRequiresLanIp.asStateFlow()
+
     private val _selectedPeerForAction = MutableStateFlow<PeerDevice?>(null)
     val selectedPeerForAction: StateFlow<PeerDevice?> = _selectedPeerForAction.asStateFlow()
 
@@ -102,11 +105,17 @@ class MainViewModel(
             }
         }
 
-        // Auto-dismiss Wi-Fi prompt and resume pending action the instant Wi-Fi/Hotspot becomes ready
+        // Auto-dismiss Wi-Fi prompt and resume pending action the instant Wi-Fi becomes ready
         viewModelScope.launch {
             networkState.collect { state ->
-                if (state.isReadyForTransfer && _showWifiRequiredDialog.value) {
+                val satisfied = if (_wifiPromptRequiresLanIp.value) {
+                    state.hasLocalNetworkIp
+                } else {
+                    state.isReadyForTransfer
+                }
+                if (satisfied && _showWifiRequiredDialog.value) {
                     _showWifiRequiredDialog.value = false
+                    _wifiPromptRequiresLanIp.value = false
                     val action = pendingWifiAction
                     pendingWifiAction = null
                     action?.invoke()
@@ -129,6 +138,7 @@ class MainViewModel(
 
     fun dismissWifiPrompt() {
         _showWifiRequiredDialog.value = false
+        _wifiPromptRequiresLanIp.value = false
         pendingWifiAction = null
     }
 
@@ -137,13 +147,25 @@ class MainViewModel(
         if (networkState.value.isReadyForTransfer) {
             action()
         } else {
+            _wifiPromptRequiresLanIp.value = false
+            pendingWifiAction = action
+            _showWifiRequiredDialog.value = true
+        }
+    }
+
+    private fun requireLanIpForLaptopThen(action: () -> Unit) {
+        coordinator.refreshNetwork()
+        if (networkState.value.hasLocalNetworkIp) {
+            action()
+        } else {
+            _wifiPromptRequiresLanIp.value = true
             pendingWifiAction = action
             _showWifiRequiredDialog.value = true
         }
     }
 
     fun openBrowserSheet() {
-        requireNetworkThen {
+        requireLanIpForLaptopThen {
             if (!browserServer.value.isRunning) {
                 coordinator.toggleBrowserServer(true)
             }

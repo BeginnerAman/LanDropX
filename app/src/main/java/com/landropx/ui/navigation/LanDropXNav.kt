@@ -1,7 +1,6 @@
 package com.landropx.ui.navigation
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -66,6 +65,7 @@ fun LanDropXRoot(viewModel: MainViewModel) {
     val receivePairingUri by viewModel.receivePairingUri.collectAsState()
     val noticeBanner by viewModel.noticeBanner.collectAsState()
     val showWifiRequiredDialog by viewModel.showWifiRequiredDialog.collectAsState()
+    val wifiPromptRequiresLanIp by viewModel.wifiPromptRequiresLanIp.collectAsState()
     val selectedPeerForAction by viewModel.selectedPeerForAction.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -135,15 +135,6 @@ fun LanDropXRoot(viewModel: MainViewModel) {
             runCatching {
                 context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
             }
-        }
-    }
-
-    val hotspotSettingsIntent = remember(context) { resolveHotspotSettingsIntent(context) }
-
-    fun openHotspotSettings() {
-        val target = hotspotSettingsIntent ?: Intent(Settings.ACTION_WIRELESS_SETTINGS)
-        runCatching { context.startActivity(target) }.onFailure {
-            runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
         }
     }
 
@@ -243,10 +234,8 @@ fun LanDropXRoot(viewModel: MainViewModel) {
         if (showWifiRequiredDialog) {
             WifiRequiredDialog(
                 statusLabel = linkStatus.label,
-                isConnecting = networkState.isWifiEnabled && !networkState.isReadyForTransfer,
-                showHotspotButton = hotspotSettingsIntent != null,
+                needsRouterForLaptop = wifiPromptRequiresLanIp && networkState.isWifiEnabled,
                 onTurnOnWifi = ::openWifiPanelOrSettings,
-                onOpenHotspotSettings = ::openHotspotSettings,
                 onDismiss = viewModel::dismissWifiPrompt
             )
         }
@@ -333,13 +322,4 @@ fun LanDropXRoot(viewModel: MainViewModel) {
             ActiveSheet.NONE -> Unit
         }
     }
-}
-
-private fun resolveHotspotSettingsIntent(context: Context): Intent? {
-    val pm = context.packageManager
-    val candidates = listOf(
-        Intent("android.settings.TETHER_SETTINGS"),
-        Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")
-    )
-    return candidates.firstOrNull { it.resolveActivity(pm) != null }
 }
