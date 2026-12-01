@@ -1,6 +1,7 @@
 package com.landropx.app.core.protocol
 
 import com.landropx.app.core.common.DispatcherProvider
+import com.landropx.app.core.storage.FileTargetHandle
 import com.landropx.app.core.storage.OutgoingPayloadItem
 import com.landropx.app.core.storage.PayloadCategory
 import com.landropx.app.core.storage.SourceFileHandle
@@ -9,6 +10,7 @@ import com.landropx.app.core.storage.StorageSpaceProvider
 import com.landropx.app.core.storage.TargetFileFactory
 import com.landropx.app.core.storage.TargetFileHandle
 import com.landropx.app.core.storage.TransferRole
+import com.landropx.app.core.transfer.AdaptiveChunkSizer
 import com.landropx.app.core.transfer.SocketRegistry
 import com.landropx.app.core.transfer.TransferEngine
 import com.landropx.app.core.transfer.TransferSessionState
@@ -26,12 +28,11 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStream
-import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.Collections
-import java.util.zip.CRC32
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class WireProtocolTextSyncTest {
 
@@ -66,31 +67,28 @@ class WireProtocolTextSyncTest {
         val listeners = senderCoord.bindListeners("127.0.0.1", preferredControlPort = 0)
         val pin = "889900"
 
-        var pairedReceiver: PairedSession? = null
-        val acceptThread = Thread {
-            pairedReceiver = senderCoord.acceptIncoming(
-                listeners = listeners,
-                expectedPin = pin,
-                localRole = TransferRole.SENDER,
-                localDeviceName = "SenderPhone",
-                maxStreams = 1,
-                chunkBytes = 32 * 1024,
-            )
-        }
-        acceptThread.start()
-        val senderSession = Unit.run {
-            pairedReceiver // initialized by thread below
-            receiverCoord.connectToPeer(
-                hostIp = "127.0.0.1",
-                controlPort = listeners.controlPort,
-                pin = pin,
-                localRole = TransferRole.RECEIVER,
+        val executor = Executors.newSingleThreadExecutor()
+        val (hostSession, guestSession) = try {
+            val senderFuture = executor.submit<PairedSession> {
+                senderCoord.awaitHostPairing(
+                    listeners = listeners,
+                    expectedPin = pin,
+                    hostTransferRole = TransferRole.SENDER,
+                    localDeviceName = "SenderPhone",
+                    chunkBytes = AdaptiveChunkSizer.CHUNK_64_KB,
+                    maxStreams = 1,
+                )
+            }
+            val receiverSession = receiverCoord.connectAsClient(
+                target = QrPairingPayload("127.0.0.1", listeners.controlPort, pin, TransferRole.SENDER),
+                localTransferRole = TransferRole.RECEIVER,
                 localDeviceName = "ReceiverPhone",
                 maxStreams = 1,
             )
+            senderFuture.get(5, TimeUnit.SECONDS) to receiverSession
+        } finally {
+            executor.shutdownNow()
         }
-        acceptThread.join(5_000)
-        val hostSession = pairedReceiver!!
 
         val storageChecker = StorageSpaceChecker(object : StorageSpaceProvider {
             override fun queryAvailableBytes(): Long = 10L * 1024L * 1024L * 1024L
@@ -104,7 +102,7 @@ class WireProtocolTextSyncTest {
         )
 
         guestEngine.startReceiveSession(
-            session = senderSession,
+            session = guestSession,
             targetFactory = simpleTargetFactory(destDir),
         )
         hostEngine.startSendSession(
@@ -155,42 +153,7 @@ class WireProtocolTextSyncTest {
         ): TargetFileHandle {
             val part = File(destDir, ".$fileName.$fileId.part")
             val finalFile = File(destDir, fileName)
-            val fos = FileOutputStream(part)
-            val ch = fos.channel
-            return object : TargetFileHandle {
-                override val displayName: String = finalFile.name
-                override val uriString: String? = null
-                override val directFilePath: String = finalFile.absolutePath
-                override val resumeOffset: Long = 0L
-                override var currentBytesWritten: Long = 0L
-                    private set
-
-                override fun updatePrefixCrc32(offset: Long, crc: CRC32) = Unit
-                override fun writeFully(buffer: ByteBuffer) {
-                    val c = buffer.remaining().toLong()
-                    while (buffer.hasRemaining()) ch.write(buffer)
-                    currentBytesWritten += c
-                }
-
-                override fun flushProgress() = Unit
-                override fun finalizeSuccess() {
-                    runCatching { ch.close() }
-                    runCatching { fos.close() }
-                    part.renameTo(finalFile)
-                }
-
-                override fun closePreservingPartial() {
-                    runCatching { ch.close() }
-                    runCatching { fos.close() }
-                }
-
-                override fun abortAndDelete() {
-                    closePreservingPartial()
-                    part.delete()
-                }
-
-                override fun close() = closePreservingPartial()
-            }
+            return FileTargetHandle(fileName, part, finalFile)
         }
 
         override fun deletePartialForKey(fileName: String, category: PayloadCategory, expectedSizeBytes: Long) = Unit
