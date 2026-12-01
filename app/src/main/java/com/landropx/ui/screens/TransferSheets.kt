@@ -58,6 +58,8 @@ import com.landropx.ui.theme.TabularMetricStyle
 @Composable
 fun SendOptionsSheet(
     pendingFiles: List<OutboundFile>,
+    targetPeer: PeerDevice?,
+    onClearTargetPeer: () -> Unit,
     onPickDocuments: () -> Unit,
     onPickInstalledApps: () -> Unit,
     onOpenSmartText: () -> Unit,
@@ -79,7 +81,21 @@ fun SendOptionsSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(text = "Select Payload to Send", style = LanTypography.headlineSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "Select Payload to Send", style = LanTypography.headlineSmall)
+                if (targetPeer != null) {
+                    StatusPill(
+                        label = targetPeer.name,
+                        iconRes = LucideIconRes.Close,
+                        accentColor = LanColors.AccentSuccess,
+                        onClick = onClearTargetPeer
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -175,9 +191,11 @@ fun SendOptionsSheet(
                     ) {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "Send to Phone",
+                                text = if (targetPeer != null) "Send to ${targetPeer.name}" else "Send to Phone",
                                 style = LanTypography.titleMedium,
-                                color = LanColors.AccentPrimary
+                                color = LanColors.AccentPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -282,6 +300,7 @@ fun PeerConnectSheet(
     discoveryMode: DiscoveryMode,
     onSelectPeer: (PeerDevice) -> Unit,
     onManualConnect: (String) -> Unit,
+    onScanQr: () -> Unit,
     onRefreshDiscovery: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -306,12 +325,20 @@ fun PeerConnectSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = "Nearby Devices", style = LanTypography.headlineSmall)
-                StatusPill(
-                    label = discoveryMode.label,
-                    iconRes = LucideIconRes.RefreshCw,
-                    accentColor = LanColors.AccentPrimary,
-                    onClick = onRefreshDiscovery
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusPill(
+                        label = "Scan QR",
+                        iconRes = LucideIconRes.QrCode,
+                        accentColor = LanColors.AccentSuccess,
+                        onClick = onScanQr
+                    )
+                    StatusPill(
+                        label = discoveryMode.label,
+                        iconRes = LucideIconRes.RefreshCw,
+                        accentColor = LanColors.AccentPrimary,
+                        onClick = onRefreshDiscovery
+                    )
+                }
             }
 
             if (peers.isEmpty()) {
@@ -345,15 +372,19 @@ fun PeerConnectSheet(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 LucideIcon(
-                                    iconRes = LucideIconRes.Smartphone,
+                                    iconRes = if (peer.isTrusted) LucideIconRes.ShieldCheck else LucideIconRes.Smartphone,
                                     contentDescription = null,
-                                    tint = LanColors.AccentPrimary,
+                                    tint = if (peer.isTrusted) LanColors.AccentSuccess else LanColors.AccentPrimary,
                                     size = 20.dp
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(text = peer.name, style = LanTypography.titleMedium)
                                     Text(
-                                        text = peer.ipAddress ?: "Local LAN",
+                                        text = when {
+                                            peer.isTrusted && peer.isOnline -> "Trusted · Auto-Reconnect"
+                                            peer.isTrusted -> "Trusted · ${peer.ipAddress ?: "Saved"}"
+                                            else -> peer.ipAddress ?: "Local LAN"
+                                        },
                                         style = LanTypography.labelSmall
                                     )
                                 }

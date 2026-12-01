@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -36,6 +37,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.landropx.engine.model.PeerDevice
 import com.landropx.engine.model.SmartTextAction
 import com.landropx.engine.model.SmartTextActionType
 import com.landropx.engine.model.SmartTextNote
@@ -49,11 +51,15 @@ import com.landropx.ui.theme.LanTypography
 @Composable
 fun SmartTextScreen(
     notes: List<SmartTextNote>,
-    onSendNote: (String) -> Unit,
+    onlinePeers: List<PeerDevice>,
+    onSendNote: (String, PeerDevice?) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var draft by remember { mutableStateOf("") }
+    var selectedPeer by remember { mutableStateOf<PeerDevice?>(null) }
+    var copiedNoteKey by remember { mutableStateOf<String?>(null) }
+
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -95,37 +101,84 @@ fun SmartTextScreen(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(notes, key = { it.id }) { note ->
-                SmartTextCard(
-                    note = note,
-                    onActionClick = { action ->
-                        when (action.type) {
-                            SmartTextActionType.OTP -> {
-                                clipboard.setText(AnnotatedString(action.value))
-                            }
-                            SmartTextActionType.PHONE -> {
-                                runCatching {
-                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${action.value}"))
-                                    context.startActivity(intent)
+        if (onlinePeers.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    StatusPill(
+                        label = "Local + Browser",
+                        iconRes = LucideIconRes.Laptop,
+                        accentColor = if (selectedPeer == null) LanColors.AccentSuccess else LanColors.TextSecondary,
+                        borderColor = if (selectedPeer == null) LanColors.AccentSuccess.copy(alpha = 0.5f) else LanColors.GlassBorder,
+                        onClick = { selectedPeer = null }
+                    )
+                }
+                items(onlinePeers, key = { it.deviceId }) { peer ->
+                    val isSelected = selectedPeer?.deviceId == peer.deviceId
+                    StatusPill(
+                        label = peer.name,
+                        iconRes = LucideIconRes.Smartphone,
+                        accentColor = if (isSelected) LanColors.AccentPrimary else LanColors.TextSecondary,
+                        borderColor = if (isSelected) LanColors.AccentPrimary.copy(alpha = 0.5f) else LanColors.GlassBorder,
+                        onClick = { selectedPeer = peer }
+                    )
+                }
+            }
+        }
+
+        if (notes.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassCard(
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(20.dp)
+                ) {
+                    Text(
+                        text = "Send or receive quick notes offline. OTPs, phone numbers, and links unlock instant action chips.",
+                        style = LanTypography.bodyMedium
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(notes, key = { it.id }) { note ->
+                    SmartTextCard(
+                        note = note,
+                        copiedActionKey = copiedNoteKey,
+                        onActionClick = { action ->
+                            when (action.type) {
+                                SmartTextActionType.OTP -> {
+                                    clipboard.setText(AnnotatedString(action.value))
+                                    copiedNoteKey = "${note.id}:${action.value}"
                                 }
-                            }
-                            SmartTextActionType.URL -> {
-                                val validHttp = action.value.startsWith("https://", ignoreCase = true) ||
-                                    action.value.startsWith("http://", ignoreCase = true)
-                                if (validHttp) {
+                                SmartTextActionType.PHONE -> {
                                     runCatching {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(action.value))
+                                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${action.value}"))
                                         context.startActivity(intent)
+                                    }
+                                }
+                                SmartTextActionType.URL -> {
+                                    val validHttp = action.value.startsWith("https://", ignoreCase = true) ||
+                                        action.value.startsWith("http://", ignoreCase = true)
+                                    if (validHttp) {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(action.value))
+                                            context.startActivity(intent)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
 
@@ -137,7 +190,7 @@ fun SmartTextScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     if (draft.isEmpty()) {
@@ -157,6 +210,18 @@ fun SmartTextScreen(
                     )
                 }
 
+                StatusPill(
+                    label = "Paste",
+                    iconRes = LucideIconRes.Copy,
+                    accentColor = LanColors.TextSecondary,
+                    onClick = {
+                        val pasted = clipboard.getText()?.text.orEmpty()
+                        if (pasted.isNotEmpty()) {
+                            draft = (draft + pasted).take(16_384)
+                        }
+                    }
+                )
+
                 Box(
                     modifier = Modifier
                         .size(38.dp)
@@ -165,7 +230,7 @@ fun SmartTextScreen(
                         .border(1.dp, LanColors.AccentPrimary.copy(alpha = 0.45f), CircleShape)
                         .clickable {
                             if (draft.isNotBlank()) {
-                                onSendNote(draft)
+                                onSendNote(draft, selectedPeer)
                                 draft = ""
                             }
                         },
@@ -187,6 +252,7 @@ fun SmartTextScreen(
 @Composable
 private fun SmartTextCard(
     note: SmartTextNote,
+    copiedActionKey: String?,
     onActionClick: (SmartTextAction) -> Unit
 ) {
     GlassCard(
@@ -223,18 +289,22 @@ private fun SmartTextCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     note.actions.forEach { action ->
-                        val iconRes = when (action.type) {
-                            SmartTextActionType.OTP -> LucideIconRes.Copy
-                            SmartTextActionType.PHONE -> LucideIconRes.Phone
-                            SmartTextActionType.URL -> LucideIconRes.ExternalLink
+                        val isCopied = action.type == SmartTextActionType.OTP &&
+                            copiedActionKey == "${note.id}:${action.value}"
+                        val iconRes = when {
+                            isCopied -> LucideIconRes.Check
+                            action.type == SmartTextActionType.OTP -> LucideIconRes.Copy
+                            action.type == SmartTextActionType.PHONE -> LucideIconRes.Phone
+                            else -> LucideIconRes.ExternalLink
                         }
+                        val label = if (isCopied) "Copied ${action.value}" else action.label
                         val accent = when (action.type) {
                             SmartTextActionType.OTP -> LanColors.AccentSuccess
                             SmartTextActionType.PHONE -> LanColors.AccentPrimary
                             SmartTextActionType.URL -> LanColors.AccentPrimary
                         }
                         StatusPill(
-                            label = action.label,
+                            label = label,
                             iconRes = iconRes,
                             accentColor = accent,
                             backgroundColor = accent.copy(alpha = 0.12f),

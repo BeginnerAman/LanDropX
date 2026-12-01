@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import com.landropx.ui.screens.ApkPickerSheet
 import com.landropx.ui.screens.HomeHubScreen
 import com.landropx.ui.screens.LaptopBrowserSheet
 import com.landropx.ui.screens.PeerConnectSheet
+import com.landropx.ui.screens.QrScannerSheet
 import com.landropx.ui.screens.ReceiveListeningSheet
 import com.landropx.ui.screens.SendOptionsSheet
 import com.landropx.ui.screens.SmartTextScreen
@@ -40,6 +42,7 @@ fun LanDropXRoot(viewModel: MainViewModel) {
     val discoveredPeers by viewModel.discoveredPeers.collectAsState()
     val discoveryMode by viewModel.discoveryMode.collectAsState()
     val pendingFiles by viewModel.pendingFiles.collectAsState()
+    val targetPeer by viewModel.targetPeer.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val browserServer by viewModel.browserServer.collectAsState()
     val activeTransfer by viewModel.activeTransfer.collectAsState()
@@ -47,6 +50,10 @@ fun LanDropXRoot(viewModel: MainViewModel) {
     val smartTextNotes by viewModel.smartTextNotes.collectAsState()
     val receivePairingUri by viewModel.receivePairingUri.collectAsState()
     val noticeBanner by viewModel.noticeBanner.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.onHomeEntered()
+    }
 
     var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -61,7 +68,6 @@ fun LanDropXRoot(viewModel: MainViewModel) {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        // Proceed regardless of grant/deny: fallbacks (manual IP / app-scoped storage) handle denials safely.
         val action = pendingPermissionAction
         pendingPermissionAction = null
         action?.invoke()
@@ -120,11 +126,14 @@ fun LanDropXRoot(viewModel: MainViewModel) {
                     },
                     onTrustedDeviceClick = { peer ->
                         if (pendingFiles.isEmpty()) {
-                            viewModel.openSendSheet()
+                            runWithContextualPermissions(includeDiscovery = true) {
+                                viewModel.openSendSheet(preselectedPeer = peer)
+                            }
                         } else {
                             viewModel.sendToDiscoveredPeer(peer)
                         }
                     },
+                    onForgetTrustedDevice = viewModel::forgetTrustedDevice,
                     onOpenSmartText = viewModel::openSmartText,
                     modifier = safeModifier
                 )
@@ -145,13 +154,13 @@ fun LanDropXRoot(viewModel: MainViewModel) {
 
                 AppDestination.SMART_TEXT -> SmartTextScreen(
                     notes = smartTextNotes,
+                    onlinePeers = discoveredPeers.filter { it.isOnline },
                     onSendNote = viewModel::sendSmartText,
                     onBack = viewModel::navigateHome,
                     modifier = safeModifier
                 )
             }
 
-            // Quiet status notice banner (never rendered over Active Transfer screen)
             val notice = noticeBanner
             if (notice != null && destination != AppDestination.ACTIVE_TRANSFER) {
                 StatusPill(
@@ -179,11 +188,13 @@ fun LanDropXRoot(viewModel: MainViewModel) {
 
             ActiveSheet.SEND_OPTIONS -> SendOptionsSheet(
                 pendingFiles = pendingFiles,
+                targetPeer = targetPeer,
+                onClearTargetPeer = viewModel::clearTargetPeer,
                 onPickDocuments = { filePickerLauncher.launch(arrayOf("*/*")) },
                 onPickInstalledApps = viewModel::openApkPicker,
                 onOpenSmartText = viewModel::openSmartText,
                 onRemoveFile = viewModel::removePendingFile,
-                onContinueToPeers = viewModel::openPeerConnect,
+                onContinueToPeers = viewModel::continueFromSendOptions,
                 onShareInLaptopMode = viewModel::shareInLaptopMode,
                 onDismiss = viewModel::closeSheet
             )
@@ -199,8 +210,15 @@ fun LanDropXRoot(viewModel: MainViewModel) {
                 discoveryMode = discoveryMode,
                 onSelectPeer = viewModel::sendToDiscoveredPeer,
                 onManualConnect = viewModel::sendToManualInput,
+                onScanQr = viewModel::openQrScanner,
                 onRefreshDiscovery = viewModel::openPeerConnect,
                 onDismiss = viewModel::closeSheet
+            )
+
+            ActiveSheet.QR_SCANNER -> QrScannerSheet(
+                onQrScanned = viewModel::onQrScanned,
+                onFallbackToManual = viewModel::openPeerConnect,
+                onDismiss = viewModel::openPeerConnect
             )
 
             ActiveSheet.RECEIVE_LISTENING -> ReceiveListeningSheet(

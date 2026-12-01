@@ -36,6 +36,7 @@ enum class ActiveSheet {
     SEND_OPTIONS,
     APK_PICKER,
     PEER_CONNECT,
+    QR_SCANNER,
     RECEIVE_LISTENING
 }
 
@@ -61,6 +62,9 @@ class MainViewModel(
     private val _activeSheet = MutableStateFlow(ActiveSheet.NONE)
     val activeSheet: StateFlow<ActiveSheet> = _activeSheet.asStateFlow()
 
+    private val _targetPeer = MutableStateFlow<PeerDevice?>(null)
+    val targetPeer: StateFlow<PeerDevice?> = _targetPeer.asStateFlow()
+
     private val _installedApps = MutableStateFlow<List<InstalledAppEntry>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppEntry>> = _installedApps.asStateFlow()
 
@@ -77,6 +81,7 @@ class MainViewModel(
                     }
                     TransferEvent.NavigateToTransferComplete -> {
                         _activeSheet.value = ActiveSheet.NONE
+                        _targetPeer.value = null
                         _destination.value = AppDestination.TRANSFER_COMPLETE
                     }
                     is TransferEvent.ShowNotice -> showNotice(event.message)
@@ -85,8 +90,12 @@ class MainViewModel(
         }
     }
 
+    fun onHomeEntered() {
+        coordinator.startPassiveAutoDiscoveryIfPermitted()
+    }
+
     fun refreshNetwork() {
-        coordinator.refreshNetwork()
+        coordinator.startPassiveAutoDiscoveryIfPermitted()
     }
 
     fun openBrowserSheet() {
@@ -94,9 +103,25 @@ class MainViewModel(
         _activeSheet.value = ActiveSheet.LAPTOP_BROWSER
     }
 
-    fun openSendSheet() {
+    fun openSendSheet(preselectedPeer: PeerDevice? = null) {
         coordinator.refreshNetwork()
+        if (preselectedPeer != null) {
+            _targetPeer.value = preselectedPeer
+        }
         _activeSheet.value = ActiveSheet.SEND_OPTIONS
+    }
+
+    fun clearTargetPeer() {
+        _targetPeer.value = null
+    }
+
+    fun continueFromSendOptions() {
+        val target = _targetPeer.value
+        if (target != null) {
+            coordinator.sendToDiscoveredPeer(target)
+        } else {
+            openPeerConnect()
+        }
     }
 
     fun openApkPicker() {
@@ -109,6 +134,15 @@ class MainViewModel(
     fun openPeerConnect() {
         coordinator.startPeerBrowsing()
         _activeSheet.value = ActiveSheet.PEER_CONNECT
+    }
+
+    fun openQrScanner() {
+        _activeSheet.value = ActiveSheet.QR_SCANNER
+    }
+
+    fun onQrScanned(raw: String) {
+        _activeSheet.value = ActiveSheet.PEER_CONNECT
+        coordinator.sendToManualInput(raw)
     }
 
     fun startReceiving() {
@@ -156,6 +190,13 @@ class MainViewModel(
         coordinator.sendToDiscoveredPeer(peer)
     }
 
+    fun forgetTrustedDevice(peer: PeerDevice) {
+        coordinator.forgetTrustedDevice(peer.deviceId)
+        if (_targetPeer.value?.deviceId == peer.deviceId) {
+            _targetPeer.value = null
+        }
+    }
+
     fun sendToManualInput(input: String) {
         coordinator.sendToManualInput(input)
     }
@@ -169,12 +210,13 @@ class MainViewModel(
         _destination.value = AppDestination.SMART_TEXT
     }
 
-    fun sendSmartText(text: String) {
-        coordinator.addLocalTextNote(text)
+    fun sendSmartText(text: String, targetPeer: PeerDevice?) {
+        coordinator.addLocalTextNote(text, targetPeer)
     }
 
     fun navigateHome() {
         _destination.value = AppDestination.HOME
+        coordinator.startPassiveAutoDiscoveryIfPermitted()
     }
 
     fun sendMore() {
@@ -183,6 +225,10 @@ class MainViewModel(
     }
 
     fun handleBack(): Boolean {
+        if (_activeSheet.value == ActiveSheet.QR_SCANNER) {
+            _activeSheet.value = ActiveSheet.PEER_CONNECT
+            return true
+        }
         if (_activeSheet.value != ActiveSheet.NONE) {
             closeSheet()
             return true

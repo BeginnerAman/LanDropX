@@ -47,6 +47,7 @@ fun HomeHubScreen(
     onSendClick: () -> Unit,
     onReceiveClick: () -> Unit,
     onTrustedDeviceClick: (PeerDevice) -> Unit,
+    onForgetTrustedDevice: (PeerDevice) -> Unit,
     onOpenSmartText: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -99,7 +100,7 @@ fun HomeHubScreen(
                     style = LanTypography.titleMedium
                 )
                 Text(
-                    text = "One-tap reconnect",
+                    text = "Tap to reconnect · Hold to forget",
                     style = LanTypography.labelSmall
                 )
             }
@@ -111,7 +112,7 @@ fun HomeHubScreen(
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Text(
-                        text = "No nearby or trusted devices yet. Tap Send or Receive to connect.",
+                        text = "No nearby or trusted devices yet. Pair once to auto-reconnect.",
                         style = LanTypography.bodyMedium
                     )
                 }
@@ -122,7 +123,8 @@ fun HomeHubScreen(
                     items(trustedDevices, key = { it.deviceId }) { device ->
                         TrustedDeviceChip(
                             device = device,
-                            onClick = { onTrustedDeviceClick(device) }
+                            onClick = { onTrustedDeviceClick(device) },
+                            onLongClick = { if (device.isTrusted) onForgetTrustedDevice(device) }
                         )
                     }
                 }
@@ -289,19 +291,38 @@ private fun PrimaryActionCard(
 @Composable
 private fun TrustedDeviceChip(
     device: PeerDevice,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
+    val badgeText = when {
+        device.isTrusted && device.isOnline -> "Trusted · Ready"
+        device.isTrusted -> "Trusted · Saved"
+        device.isOnline -> "Nearby"
+        else -> "Offline"
+    }
+    val statusColor = when {
+        device.isOnline -> LanColors.AccentSuccess
+        device.isTrusted -> LanColors.AccentPrimary
+        else -> LanColors.TextMuted
+    }
+
     GlassCard(
         cornerRadius = 16.dp,
+        borderColor = if (device.isTrusted && device.isOnline) {
+            LanColors.AccentSuccess.copy(alpha = 0.4f)
+        } else {
+            null
+        },
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        onClick = onClick
+        onClick = onClick,
+        onLongClick = onLongClick
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             LucideIcon(
-                iconRes = LucideIconRes.Smartphone,
+                iconRes = if (device.isTrusted) LucideIconRes.ShieldCheck else LucideIconRes.Smartphone,
                 contentDescription = null,
                 tint = if (device.isOnline) LanColors.AccentPrimary else LanColors.TextMuted,
                 size = 18.dp
@@ -322,12 +343,12 @@ private fun TrustedDeviceChip(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (device.isOnline) LanColors.AccentSuccess else LanColors.TextMuted)
+                            .background(statusColor)
                     )
                     Text(
-                        text = if (device.isOnline) "Ready" else "Offline",
+                        text = badgeText,
                         style = LanTypography.labelSmall,
-                        color = if (device.isOnline) LanColors.AccentSuccess else LanColors.TextMuted
+                        color = statusColor
                     )
                 }
             }

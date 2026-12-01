@@ -33,6 +33,12 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- Optional contextual QR scanner (manual IP/PIN fallback works without camera) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <!-- Play-Store-safe installed app query (avoids QUERY_ALL_PACKAGES) -->
     <queries>
         <intent>

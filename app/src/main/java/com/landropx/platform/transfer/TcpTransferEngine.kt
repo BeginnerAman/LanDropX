@@ -1,5 +1,6 @@
 package com.landropx.platform.transfer
 
+import com.landropx.data.TrustedDeviceRepository
 import com.landropx.engine.model.ActiveTransferState
 import com.landropx.engine.model.TransferFileType
 import com.landropx.engine.model.TransferSummary
@@ -7,6 +8,8 @@ import com.landropx.engine.protocol.ControlMessage
 import com.landropx.engine.protocol.ProgressThrottler
 import com.landropx.engine.protocol.ProtocolManifestItem
 import com.landropx.engine.protocol.TransferProtocol
+import com.landropx.engine.trust.TrustedDeviceCodec
+import com.landropx.engine.trust.TrustedDeviceRecord
 import com.landropx.platform.network.LocalNetworkManager
 import com.landropx.platform.storage.InboundFileTarget
 import com.landropx.platform.storage.OutboundFile
@@ -39,7 +42,8 @@ interface TransferSessionCallbacks {
  */
 class TcpTransferEngine(
     private val networkManager: LocalNetworkManager,
-    private val storageManager: StorageManager
+    private val storageManager: StorageManager,
+    private val trustedRepo: TrustedDeviceRepository
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
@@ -94,13 +98,14 @@ class TcpTransferEngine(
         localDeviceId: String,
         localDeviceName: String,
         files: List<OutboundFile>,
-        callbacks: TransferSessionCallbacks
+        callbacks: TransferSessionCallbacks,
+        knownPeerId: String? = null
     ) = withContext(Dispatchers.IO) {
         if (files.isEmpty()) return@withContext
         cancelFlag.set(false)
         val snap = networkManager.snapshot()
         val chunkSize = snap.recommendedChunkBytes
-        val modeLabel = snap.linkStatus.label.substringBefore(" ·")
+        val baseModeLabel = snap.linkStatus.label.substringBefore(" ·")
 
         val socket = Socket()
         activeSocket = socket
@@ -109,6 +114,9 @@ class TcpTransferEngine(
         val totalBatchBytes = files.sumOf { it.sizeBytes.coerceAtLeast(0L) }
         val throttler = ProgressThrottler(totalBatchBytes)
         var peerDisplayName = host
+        var peerDeviceId = knownPeerId.orEmpty()
+        val authProof = if (!knownPeerId.isNullOrBlank()) trustedRepo.computeProofForPeer(knownPeerId) else ""
+        val requestedPairToken = if (authProof.isBlank()) TrustedDeviceCodec.generateRandomToken(16) else ""
 
         try {
             networkManager.bindToLocalWifi(socket)
@@ -121,11 +129,17 @@ class TcpTransferEngine(
 
             TransferProtocol.writeControlMessage(
                 out,
-                ControlMessage.Hello(localDeviceId, localDeviceName)
+                ControlMessage.Hello(
+                    deviceId = localDeviceId,
+                    deviceName = localDeviceName,
+                    authProof = authProof,
+                    requestedPairToken = requestedPairToken
+                )
             )
             val peerHello = TransferProtocol.readControlMessage(inp)
             if (peerHello is ControlMessage.Hello) {
                 peerDisplayName = peerHello.deviceName
+                if (peerHello.deviceId.isNotBlank()) peerDeviceId = peerHello.deviceId
             }
 
             val manifestItems = files.map {
@@ -139,6 +153,16 @@ class TcpTransferEngine(
                     ?: "Unexpected peer response"
                 callbacks.onTransferFailed(reason)
                 return@withContext
+            }
+
+            val modeLabel = if (accept.trustedReconnect || authProof.isNotBlank()) {
+                "Trusted Reconnect"
+            } else {
+                baseModeLabel
+            }
+
+            val tokenToPersist = accept.issuedPairToken.ifBlank {
+                trustedRepo.findById(peerDeviceId)?.authToken.orEmpty()
             }
 
             files.forEachIndexed { index, file ->
@@ -204,6 +228,18 @@ class TcpTransferEngine(
             }
 
             TransferProtocol.writeControlMessage(out, ControlMessage.Done)
+            if (peerDeviceId.isNotBlank() && tokenToPersist.isNotBlank()) {
+                trustedRepo.saveOrUpdateTrusted(
+                    TrustedDeviceRecord(
+                        deviceId = peerDeviceId,
+                        name = peerDisplayName,
+                        authToken = tokenToPersist,
+                        lastIp = host,
+                        lastPort = port,
+                        lastSeenMs = System.currentTimeMillis()
+                    )
+                )
+            }
             val elapsed = throttler.elapsedSeconds()
             callbacks.onTransferFinished(
                 TransferSummary(
@@ -276,10 +312,11 @@ class TcpTransferEngine(
         cancelFlag.set(false)
         val snap = networkManager.snapshot()
         val chunkSize = snap.recommendedChunkBytes
-        val modeLabel = snap.linkStatus.label.substringBefore(" ·")
+        val baseModeLabel = snap.linkStatus.label.substringBefore(" ·")
 
         var currentTarget: InboundFileTarget? = null
-        var peerName = socket.inetAddress?.hostAddress ?: "Peer"
+        val peerIp = socket.inetAddress?.hostAddress
+        var peerName = peerIp ?: "Peer"
         var totalBatchBytes = 0L
         var completedBytes = 0L
         var completedFiles = 0
@@ -294,6 +331,9 @@ class TcpTransferEngine(
             val first = TransferProtocol.readControlMessage(inp)
             if (first !is ControlMessage.Hello) return
             peerName = first.deviceName
+            val peerId = first.deviceId
+            val isTrustedReconnect = trustedRepo.verifyIncomingPeer(peerId, first.authProof)
+            val modeLabel = if (isTrustedReconnect) "Trusted Reconnect" else baseModeLabel
             TransferProtocol.writeControlMessage(out, ControlMessage.Hello(localDeviceId, localDeviceName))
 
             val payloadMsg = TransferProtocol.readControlMessage(inp)
@@ -301,6 +341,18 @@ class TcpTransferEngine(
                 is ControlMessage.TextNote -> {
                     callbacks.onIncomingTextReceived(payloadMsg.senderName, payloadMsg.body)
                     TransferProtocol.writeControlMessage(out, ControlMessage.FileAck(0, true))
+                    if (isTrustedReconnect) {
+                        trustedRepo.saveOrUpdateTrusted(
+                            TrustedDeviceRecord(
+                                deviceId = peerId,
+                                name = peerName,
+                                authToken = trustedRepo.findById(peerId)?.authToken.orEmpty(),
+                                lastIp = peerIp,
+                                lastPort = boundPort,
+                                lastSeenMs = System.currentTimeMillis()
+                            )
+                        )
+                    }
                     return
                 }
                 is ControlMessage.Manifest -> {
@@ -311,7 +363,19 @@ class TcpTransferEngine(
                     }
                     totalBatchBytes = items.sumOf { it.size.coerceAtLeast(0L) }
                     throttler = ProgressThrottler(totalBatchBytes)
-                    TransferProtocol.writeControlMessage(out, ControlMessage.Accept(true))
+                    val issuedToken = if (!isTrustedReconnect && first.requestedPairToken.isNotBlank()) {
+                        first.requestedPairToken
+                    } else {
+                        ""
+                    }
+                    TransferProtocol.writeControlMessage(
+                        out,
+                        ControlMessage.Accept(
+                            accepted = true,
+                            trustedReconnect = isTrustedReconnect,
+                            issuedPairToken = issuedToken
+                        )
+                    )
 
                     items.forEachIndexed { index, item ->
                         if (cancelFlag.get()) throw CancellationException("Cancelled")
@@ -365,6 +429,24 @@ class TcpTransferEngine(
                         currentTarget = null
                         completedFiles++
                         TransferProtocol.writeControlMessage(out, ControlMessage.FileAck(index, true))
+                    }
+
+                    val tokenToSave = if (isTrustedReconnect) {
+                        trustedRepo.findById(peerId)?.authToken.orEmpty()
+                    } else {
+                        issuedToken
+                    }
+                    if (peerId.isNotBlank() && tokenToSave.isNotBlank()) {
+                        trustedRepo.saveOrUpdateTrusted(
+                            TrustedDeviceRecord(
+                                deviceId = peerId,
+                                name = peerName,
+                                authToken = tokenToSave,
+                                lastIp = peerIp,
+                                lastPort = boundPort,
+                                lastSeenMs = System.currentTimeMillis()
+                            )
+                        )
                     }
 
                     val elapsed = throttler.elapsedSeconds()

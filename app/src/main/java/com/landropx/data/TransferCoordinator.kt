@@ -1,8 +1,11 @@
 package com.landropx.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.ContextCompat
 import com.landropx.engine.model.ActiveTransferState
 import com.landropx.engine.model.BrowserServerState
 import com.landropx.engine.model.LocalLinkStatus
@@ -10,6 +13,8 @@ import com.landropx.engine.model.PeerDevice
 import com.landropx.engine.model.SmartTextNote
 import com.landropx.engine.model.TransferFileType
 import com.landropx.engine.model.TransferSummary
+import com.landropx.engine.smarttext.SmartTextDetector
+import com.landropx.engine.trust.TrustedDeviceCodec
 import com.landropx.platform.discovery.DiscoveredEndpoint
 import com.landropx.platform.discovery.DiscoveryMode
 import com.landropx.platform.discovery.LocalDiscoveryManager
@@ -29,12 +34,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
 import kotlin.random.Random
 
 sealed interface TransferEvent {
@@ -44,20 +51,21 @@ sealed interface TransferEvent {
 }
 
 /**
- * Coordinates Phase 2 local network, discovery, Phone-to-Phone TCP transfers,
- * Laptop Browser HTTP server, and shared file/text session state.
+ * Coordinates local network, discovery, Phone-to-Phone TCP transfers,
+ * Laptop Browser HTTP server, trusted device auto-reconnect, and Smart Text actions.
  */
 class TransferCoordinator(
     private val appContext: Context,
     private val networkManager: LocalNetworkManager,
     private val discoveryManager: LocalDiscoveryManager,
     private val storageManager: StorageManager,
+    private val trustedRepo: TrustedDeviceRepository,
     private val tcpEngine: TcpTransferEngine,
     private val httpServer: LaptopHttpServer
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val localDeviceId: String = UUID.randomUUID().toString().replace("-", "").take(12)
+    val localDeviceId: String = trustedRepo.localDeviceId
     val localDeviceName: String = Build.MODEL.orEmpty().ifBlank { "LanDropX Phone" }
     val sessionPin: String = Random.nextInt(1000, 9999).toString()
 
@@ -65,7 +73,13 @@ class TransferCoordinator(
     val linkStatus: StateFlow<LocalLinkStatus> = _linkStatus.asStateFlow()
 
     val discoveryMode: StateFlow<DiscoveryMode> = discoveryManager.mode
-    val discoveredPeers: StateFlow<List<PeerDevice>> = discoveryManager.peers
+
+    val discoveredPeers: StateFlow<List<PeerDevice>> = combine(
+        trustedRepo.trustedDevices,
+        discoveryManager.peers
+    ) { trusted, online ->
+        TrustedDeviceCodec.mergeWithDiscovered(trusted, online)
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val _pendingOutboundFiles = MutableStateFlow<List<OutboundFile>>(emptyList())
     val pendingOutboundFiles: StateFlow<List<OutboundFile>> = _pendingOutboundFiles.asStateFlow()
@@ -157,7 +171,7 @@ class TransferCoordinator(
 
         override fun onIncomingTextReceived(senderName: String, body: String) {
             appendNote(senderName = senderName, body = body)
-            _events.tryEmit(TransferEvent.ShowNotice("Text received from $senderName"))
+            _events.tryEmit(TransferEvent.ShowNotice("Smart Text received from $senderName"))
         }
     }
 
@@ -179,6 +193,32 @@ class TransferCoordinator(
             _browserServer.update {
                 it.copy(url = "http://${snap.linkStatus.localIp ?: "192.168.1.x"}:8080")
             }
+        }
+    }
+
+    /**
+     * Silently starts auto-discovery ONLY if local discovery permissions were already granted,
+     * allowing trusted devices on the same LAN/Hotspot to show Ready without cold-start prompts.
+     */
+    fun startPassiveAutoDiscoveryIfPermitted() {
+        refreshNetwork()
+        if (!_linkStatus.value.isReady) return
+        if (discoveryManager.mode.value != DiscoveryMode.IDLE) return
+
+        val hasDiscoveryPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.NEARBY_WIFI_DEVICES
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+        if (hasDiscoveryPermission) {
+            startPeerBrowsing()
         }
     }
 
@@ -208,10 +248,6 @@ class TransferCoordinator(
 
     fun removePendingFile(id: String) {
         _pendingOutboundFiles.update { list -> list.filterNot { it.id == id } }
-    }
-
-    fun clearPendingFiles() {
-        _pendingOutboundFiles.value = emptyList()
     }
 
     fun startPeerBrowsing() {
@@ -275,28 +311,38 @@ class TransferCoordinator(
         }
     }
 
+    fun forgetTrustedDevice(deviceId: String) {
+        trustedRepo.removeTrusted(deviceId)
+        _events.tryEmit(TransferEvent.ShowNotice("Trusted device removed"))
+    }
+
     fun sendToDiscoveredPeer(peer: PeerDevice) {
         val ep = discoveryManager.findEndpoint(peer.deviceId)
         if (ep != null) {
             sendToEndpoint(ep)
-        } else if (!peer.ipAddress.isNullOrBlank()) {
+            return
+        }
+        val saved = trustedRepo.findById(peer.deviceId)
+        val fallbackIp = peer.ipAddress ?: saved?.lastIp
+        val fallbackPort = saved?.lastPort ?: 47822
+        if (!fallbackIp.isNullOrBlank()) {
             sendToEndpoint(
                 DiscoveredEndpoint(
                     deviceId = peer.deviceId,
                     name = peer.name,
-                    ipAddress = peer.ipAddress,
-                    port = 47822
+                    ipAddress = fallbackIp,
+                    port = fallbackPort
                 )
             )
         } else {
-            _events.tryEmit(TransferEvent.ShowNotice("Peer endpoint unavailable. Use IP fallback."))
+            _events.tryEmit(TransferEvent.ShowNotice("Peer offline. Open Receive on target or use IP fallback."))
         }
     }
 
     fun sendToManualInput(rawInput: String) {
         val ep = PairingUri.parse(rawInput)
         if (ep == null) {
-            _events.tryEmit(TransferEvent.ShowNotice("Enter valid IP (e.g. 192.168.1.25) or pairing link"))
+            _events.tryEmit(TransferEvent.ShowNotice("Enter valid IP (e.g. 192.168.1.25) or pairing QR"))
             return
         }
         sendToEndpoint(ep)
@@ -317,7 +363,8 @@ class TransferCoordinator(
                 localDeviceId = localDeviceId,
                 localDeviceName = localDeviceName,
                 files = files,
-                callbacks = sessionCallbacks
+                callbacks = sessionCallbacks,
+                knownPeerId = ep.deviceId
             )
         }
     }
@@ -327,16 +374,21 @@ class TransferCoordinator(
     }
 
     fun addLocalTextNote(body: String, targetPeer: PeerDevice? = null) {
-        val trimmed = body.trim().take(16_384)
+        val trimmed = body.trim().take(SmartTextDetector.MAX_INPUT_LENGTH)
         if (trimmed.isEmpty()) return
         appendNote(senderName = "This Device", body = trimmed)
 
         if (targetPeer != null) {
-            val ep = discoveryManager.findEndpoint(targetPeer.deviceId) ?: return
+            val live = discoveryManager.findEndpoint(targetPeer.deviceId)
+            val saved = trustedRepo.findById(targetPeer.deviceId)
+            val host = live?.ipAddress ?: targetPeer.ipAddress ?: saved?.lastIp ?: return
+            val port = live?.port ?: saved?.lastPort ?: 47822
             scope.launch {
-                val res = tcpEngine.sendTextNote(ep.ipAddress, ep.port, localDeviceId, localDeviceName, trimmed)
+                val res = tcpEngine.sendTextNote(host, port, localDeviceId, localDeviceName, trimmed)
                 if (res.isFailure) {
                     _events.tryEmit(TransferEvent.ShowNotice("Text saved locally; peer unreachable"))
+                } else {
+                    _events.tryEmit(TransferEvent.ShowNotice("Sent text to ${targetPeer.name}"))
                 }
             }
         }
@@ -350,12 +402,13 @@ class TransferCoordinator(
     }
 
     private fun appendNote(senderName: String, body: String) {
+        val detectedActions = SmartTextDetector.detect(body)
         val note = SmartTextNote(
             id = "note-${System.currentTimeMillis()}-${Random.nextInt(100, 999)}",
             senderName = senderName,
             body = body,
             timestampLabel = "Just now",
-            actions = emptyList() // Rule-based Smart Text action chips wired in Phase 3
+            actions = detectedActions
         )
         _smartTextNotes.update { current -> listOf(note) + current }
     }

@@ -19,9 +19,20 @@ data class ProtocolManifestItem(
 )
 
 sealed interface ControlMessage {
-    data class Hello(val deviceId: String, val deviceName: String, val protocolVersion: Int = 1) : ControlMessage
+    data class Hello(
+        val deviceId: String,
+        val deviceName: String,
+        val protocolVersion: Int = 1,
+        val authProof: String = "",
+        val requestedPairToken: String = ""
+    ) : ControlMessage
     data class Manifest(val items: List<ProtocolManifestItem>) : ControlMessage
-    data class Accept(val accepted: Boolean, val reason: String = "") : ControlMessage
+    data class Accept(
+        val accepted: Boolean,
+        val reason: String = "",
+        val trustedReconnect: Boolean = false,
+        val issuedPairToken: String = ""
+    ) : ControlMessage
     data class FileAck(val index: Int, val success: Boolean) : ControlMessage
     data class TextNote(val senderName: String, val body: String) : ControlMessage
     data class Cancel(val reason: String = "Cancelled") : ControlMessage
@@ -172,7 +183,9 @@ object TransferProtocol {
                 "type" to "hello",
                 "deviceId" to msg.deviceId,
                 "deviceName" to msg.deviceName,
-                "protocolVersion" to msg.protocolVersion
+                "protocolVersion" to msg.protocolVersion,
+                "authProof" to msg.authProof,
+                "requestedPairToken" to msg.requestedPairToken
             )
             is ControlMessage.Manifest -> mapOf(
                 "type" to "manifest",
@@ -188,7 +201,9 @@ object TransferProtocol {
             is ControlMessage.Accept -> mapOf(
                 "type" to "accept",
                 "accepted" to msg.accepted,
-                "reason" to msg.reason
+                "reason" to msg.reason,
+                "trustedReconnect" to msg.trustedReconnect,
+                "issuedPairToken" to msg.issuedPairToken
             )
             is ControlMessage.FileAck -> mapOf(
                 "type" to "file_ack",
@@ -220,7 +235,9 @@ object TransferProtocol {
             "hello" -> ControlMessage.Hello(
                 deviceId = (obj["deviceId"] as? String).orEmpty().take(64),
                 deviceName = (obj["deviceName"] as? String).orEmpty().ifBlank { "LanDropX Peer" }.take(64),
-                protocolVersion = (obj["protocolVersion"] as? Number)?.toInt() ?: 1
+                protocolVersion = (obj["protocolVersion"] as? Number)?.toInt() ?: 1,
+                authProof = (obj["authProof"] as? String).orEmpty().take(128),
+                requestedPairToken = (obj["requestedPairToken"] as? String).orEmpty().take(128)
             )
             "manifest" -> {
                 val rawItems = obj["items"] as? List<*> ?: throw ProtocolException("Missing manifest items")
@@ -236,7 +253,9 @@ object TransferProtocol {
             }
             "accept" -> ControlMessage.Accept(
                 accepted = (obj["accepted"] as? Boolean) ?: false,
-                reason = (obj["reason"] as? String).orEmpty()
+                reason = (obj["reason"] as? String).orEmpty(),
+                trustedReconnect = (obj["trustedReconnect"] as? Boolean) ?: false,
+                issuedPairToken = (obj["issuedPairToken"] as? String).orEmpty().take(128)
             )
             "file_ack" -> ControlMessage.FileAck(
                 index = (obj["index"] as? Number)?.toInt() ?: 0,
