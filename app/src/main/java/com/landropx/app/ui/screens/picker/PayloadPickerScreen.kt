@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +50,7 @@ import com.landropx.app.ui.components.EmptyStateView
 import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
+import com.landropx.app.ui.components.TintedActionDefaults
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
 
@@ -206,17 +206,14 @@ fun PayloadPickerScreen(
                                 .padding(end = 12.dp),
                         )
 
+                        val canContinue = state.totalSelectedCount > 0
                         Button(
                             onClick = { onContinueToQr(state.selectedPayloads) },
-                            enabled = state.totalSelectedCount > 0,
+                            enabled = canContinue,
                             shape = PillShape14,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = LanDropColors.AccentPrimary,
-                                contentColor = LanDropColors.CanvasBg,
-                                disabledContainerColor = LanDropColors.GlassSurface,
-                                disabledContentColor = LanDropColors.TextMuted,
-                            ),
+                            colors = TintedActionDefaults.primaryColors(),
+                            border = TintedActionDefaults.primaryBorder(enabled = canContinue),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_lucide_qr_code),

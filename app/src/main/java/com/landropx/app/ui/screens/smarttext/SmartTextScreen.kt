@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +73,7 @@ import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
+import com.landropx.app.ui.components.TintedActionDefaults
 import com.landropx.app.ui.screens.connect.QrScannerView
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
@@ -257,17 +257,14 @@ fun SmartTextScreen(
                                 softWrap = false,
                             )
 
+                            val canSendNote = state.composerText.isNotBlank() && !overLimit
                             Button(
                                 onClick = { onSendClick(tooLargeMsg, syncedTcpMsg, savedLocalMsg) },
-                                enabled = state.composerText.isNotBlank() && !overLimit,
+                                enabled = canSendNote,
                                 shape = ComposerShape,
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = LanDropColors.AccentPrimary,
-                                    contentColor = LanDropColors.CanvasBg,
-                                    disabledContainerColor = LanDropColors.GlassSurface,
-                                    disabledContentColor = LanDropColors.TextMuted,
-                                ),
+                                colors = TintedActionDefaults.primaryColors(),
+                                border = TintedActionDefaults.primaryBorder(enabled = canSendNote),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lucide_send),
@@ -389,6 +386,8 @@ private fun SmartTextPeerPairingCard(
                         onClick = onRequestCameraPerm,
                         modifier = Modifier.fillMaxWidth(),
                         shape = ComposerShape,
+                        colors = TintedActionDefaults.primaryColors(),
+                        border = TintedActionDefaults.primaryBorder(),
                     ) {
                         Text(text = stringResource(R.string.connect_grant_camera))
                     }
@@ -618,11 +617,8 @@ private fun SmartTextPeerPairingCard(
                         modifier = Modifier.height(34.dp),
                         shape = ActionPillShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = LanDropColors.AccentPrimarySubtle,
-                            contentColor = LanDropColors.AccentPrimary,
-                        ),
-                        border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.35f)),
+                        colors = TintedActionDefaults.primaryColors(),
+                        border = TintedActionDefaults.primaryBorder(),
                     ) {
                         Text(
                             text = stringResource(R.string.smart_text_connect),
@@ -699,10 +695,8 @@ private fun SmartTextConnectModal(
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = ComposerShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LanDropColors.AccentPrimary,
-                    contentColor = LanDropColors.CanvasBg,
-                ),
+                colors = TintedActionDefaults.primaryColors(),
+                border = TintedActionDefaults.primaryBorder(),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_lucide_qr_code),
@@ -814,10 +808,8 @@ private fun SmartTextManualModal(
                 onClick = { onSubmit(ipPort, pin) },
                 modifier = Modifier.weight(1f),
                 shape = ComposerShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LanDropColors.AccentPrimary,
-                    contentColor = LanDropColors.CanvasBg,
-                ),
+                colors = TintedActionDefaults.primaryColors(),
+                border = TintedActionDefaults.primaryBorder(),
             ) {
                 Text(text = stringResource(R.string.connect_manual_submit))
             }

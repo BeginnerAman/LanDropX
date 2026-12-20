@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +60,7 @@ import com.landropx.app.ui.components.AsyncMediaThumb
 import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
+import com.landropx.app.ui.components.TintedActionDefaults
 import com.landropx.app.ui.screens.picker.categoryIconRes
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
@@ -533,15 +533,13 @@ private fun OutcomePrimaryActionsRow(
                 .height(50.dp),
             shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = LanDropColors.AccentPrimary,
-                contentColor = LanDropColors.CanvasBg,
-            ),
+            colors = TintedActionDefaults.primaryColors(),
+            border = TintedActionDefaults.primaryBorder(),
         ) {
             Text(
                 text = stringResource(R.string.action_done),
                 style = MaterialTheme.typography.labelLarge,
-                color = LanDropColors.CanvasBg,
+                color = LanDropColors.AccentPrimary,
                 maxLines = 1,
                 softWrap = false,
             )

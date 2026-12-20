@@ -72,6 +72,7 @@ import com.landropx.app.ui.components.AsyncMediaThumb
 import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
+import com.landropx.app.ui.components.TintedActionDefaults
 import com.landropx.app.ui.screens.connect.QrScannerView
 import com.landropx.app.ui.screens.picker.categoryIconRes
 import com.landropx.app.ui.theme.LanDropColors
@@ -324,10 +325,8 @@ fun LaptopModeScreen(
                                     .height(44.dp),
                                 shape = PillShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = LanDropColors.AccentPrimary,
-                                    contentColor = LanDropColors.CanvasBg,
-                                ),
+                                colors = TintedActionDefaults.primaryColors(),
+                                border = TintedActionDefaults.primaryBorder(),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lucide_scan_line),
@@ -367,15 +366,16 @@ fun LaptopModeScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(FullPillShape)
-                                        .background(LanDropColors.AccentWarning, FullPillShape)
+                                        .background(LanDropColors.AccentWarningSubtle, FullPillShape)
+                                        .border(BorderStroke(1.dp, LanDropColors.AccentWarning.copy(alpha = 0.4f)), FullPillShape)
                                         .clickable(onClick = onApprovePending)
                                         .padding(horizontal = 12.dp, vertical = 5.dp),
                                 ) {
                                     Text(
                                         text = stringResource(R.string.laptop_allow_browser),
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = LanDropColors.CanvasBg,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = LanDropColors.AccentWarning,
                                     )
                                 }
                             }
@@ -667,6 +667,8 @@ private fun LaptopQrScannerCard(
                     onClick = onRequestPermission,
                     modifier = Modifier.fillMaxWidth(),
                     shape = PillShape,
+                    colors = TintedActionDefaults.primaryColors(),
+                    border = TintedActionDefaults.primaryBorder(),
                 ) {
                     Text(text = stringResource(R.string.connect_grant_camera))
                 }

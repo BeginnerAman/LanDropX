@@ -140,4 +140,13 @@
 - [x] Add JVM regression tests verifying `addFilesToActiveQueue` dispatches onto `dispatchers.io` and never throws uncaught errors on finished/disconnected sessions.
 - [x] Add reusable `EmptyStateView` component (`ui/components/EmptyStateView.kt`) matching the matte dark theme.
 - [x] Replace raw unaligned empty-state texts in `PayloadPickerScreen` (Files tab — fixing `"Pick documents, archives..."` + hiding empty state during `isResolvingUris`; Apps tab — search-aware empty state), `SmartTextScreen`, and `LaptopModeScreen`.
+- [x] Push to GitHub `main` (`c4b4c4f`), verified green CI (`50580818479` · `testDebugUnitTest`, `lintDebug`, `assembleDebug`).
+
+---
+
+## Phase 9: Unified Calm Tinted Primary Buttons (No Solid Neon Glare)
+- [x] Created shared `TintedActionDefaults` (`ui/components/TintedActionDefaults.kt`) matching the calm Smart Text `"Connect"` button style (`AccentPrimarySubtle` fill + `1.dp` `AccentPrimary @ 35%` border + `AccentPrimary` text/icon).
+- [x] Apply `TintedActionDefaults` across all 13 solid `#38BDF8` Compose buttons (`HomeScreen`, `PayloadPickerScreen`, `ConnectScreen`, `ActiveTransferScreen`, `TransferOutcomeScreen`, `LaptopModeScreen`, `SmartTextScreen`).
+- [x] Soften solid amber `Allow` pill in `LaptopModeScreen.kt` to `AccentWarningSubtle` + hairline border.
+- [x] Update Laptop Web UI `.btn` in `assets/web/index.html` to matching soft tinted style.
 - [ ] Push to GitHub `main`, verify green CI (`testDebugUnitTest`, `lintDebug`, `assembleDebug`), and share new APK download link.

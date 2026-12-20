@@ -63,6 +63,7 @@ import com.landropx.app.core.transfer.TransferFormatters
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
+import com.landropx.app.ui.components.TintedActionDefaults
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
 import kotlinx.coroutines.delay
@@ -493,15 +494,13 @@ private fun QrScanSection(
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = LanDropColors.AccentPrimary,
-                                contentColor = LanDropColors.CanvasBg,
-                            ),
+                            colors = TintedActionDefaults.primaryColors(),
+                            border = TintedActionDefaults.primaryBorder(),
                         ) {
                             Text(
                                 text = stringResource(R.string.connect_switch_qr_primary),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = LanDropColors.CanvasBg,
+                                color = LanDropColors.AccentPrimary,
                             )
                         }
                         if (!hasCameraPermission) {
@@ -608,15 +607,13 @@ private fun ManualIpPinModal(
                     .weight(1.2f)
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LanDropColors.AccentPrimary,
-                    contentColor = LanDropColors.CanvasBg,
-                ),
+                colors = TintedActionDefaults.primaryColors(),
+                border = TintedActionDefaults.primaryBorder(),
             ) {
                 Text(
                     text = stringResource(R.string.connect_manual_submit),
                     style = MaterialTheme.typography.labelLarge,
-                    color = LanDropColors.CanvasBg,
+                    color = LanDropColors.AccentPrimary,
                 )
             }
         }

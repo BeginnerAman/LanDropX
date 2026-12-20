@@ -57,6 +57,7 @@ import com.landropx.app.core.transfer.TransferSessionState
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
+import com.landropx.app.ui.components.TintedActionDefaults
 import com.landropx.app.ui.screens.picker.categoryIconRes
 import com.landropx.app.ui.screens.smarttext.SmartTextEntryRow
 import com.landropx.app.ui.theme.LanDropColors
@@ -395,20 +396,21 @@ fun ActiveTransferScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (state.isPaused) {
-                                LanDropColors.AccentPrimary
+                                LanDropColors.AccentPrimarySubtle
                             } else {
                                 LanDropColors.GlassElevated
                             },
                             contentColor = if (state.isPaused) {
-                                LanDropColors.CanvasBg
+                                LanDropColors.AccentPrimary
                             } else {
                                 LanDropColors.TextPrimary
                             },
                         ),
-                        border = BorderStroke(
-                            1.dp,
-                            if (state.isPaused) LanDropColors.AccentPrimary else LanDropColors.GlassElevatedBorder,
-                        ),
+                        border = if (state.isPaused) {
+                            TintedActionDefaults.primaryBorder()
+                        } else {
+                            BorderStroke(1.dp, LanDropColors.GlassElevatedBorder)
+                        },
                     ) {
                         Icon(
                             painter = painterResource(
@@ -523,20 +525,19 @@ private fun ActiveTransferSmartTextModal(
             ),
         )
         Spacer(modifier = Modifier.height(8.dp))
+        val canSendDraft = draft.isNotBlank()
         Button(
             onClick = {
-                if (draft.isNotBlank()) {
+                if (canSendDraft) {
                     onSendText(draft)
                     draft = ""
                 }
             },
-            enabled = draft.isNotBlank(),
+            enabled = canSendDraft,
             modifier = Modifier.fillMaxWidth(),
             shape = ActionButtonShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = LanDropColors.AccentPrimary,
-                contentColor = LanDropColors.CanvasBg,
-            ),
+            colors = TintedActionDefaults.primaryColors(),
+            border = TintedActionDefaults.primaryBorder(enabled = canSendDraft),
         ) {
             Text(text = stringResource(R.string.smart_text_send))
         }

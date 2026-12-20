@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +43,7 @@ import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
 import com.landropx.app.ui.components.StatusPill
+import com.landropx.app.ui.components.TintedActionDefaults
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
 
@@ -406,15 +406,13 @@ private fun WifiPromptModal(
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LanDropColors.AccentPrimary,
-                    contentColor = LanDropColors.CanvasBg,
-                ),
+                colors = TintedActionDefaults.primaryColors(),
+                border = TintedActionDefaults.primaryBorder(),
             ) {
                 Text(
                     text = primaryLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = LanDropColors.CanvasBg,
+                    color = LanDropColors.AccentPrimary,
                     maxLines = 1,
                     softWrap = false,
                 )
