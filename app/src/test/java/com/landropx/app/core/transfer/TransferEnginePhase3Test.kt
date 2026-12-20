@@ -428,7 +428,7 @@ class TransferEnginePhase3Test {
             }
 
             val destDir = tempFolder.newFolder("dest_add_io")
-            val bytes1 = ByteArray(256_000) { 11 }
+            val bytes1 = ByteArray(320_000) { 11 }
             val bytes2 = ByteArray(128_000) { 22 }
             val item1 = OutgoingPayloadItem("1", "first.bin", bytes1.size.toLong(), "application/octet-stream", PayloadCategory.OTHER, "mem://1")
             val item2 = OutgoingPayloadItem("2", "second_added.bin", bytes2.size.toLong(), "application/octet-stream", PayloadCategory.OTHER, "mem://2")
@@ -464,7 +464,7 @@ class TransferEnginePhase3Test {
                         override fun read(): Int = if (offset >= payload.size) -1 else payload[offset++].toInt() and 0xFF
                         override fun read(b: ByteArray, off: Int, len: Int): Int {
                             if (offset >= payload.size) return -1
-                            if (item.id == "1" && offset > 16_384) Thread.sleep(8)
+                            if (item.id == "1" && offset > 16_384) Thread.sleep(20)
                             val count = minOf(len, payload.size - offset, 16_384)
                             System.arraycopy(payload, offset, b, off, count)
                             offset += count
@@ -478,19 +478,24 @@ class TransferEnginePhase3Test {
             withTimeout(5_000) {
                 senderEngine.state.first { it is TransferSessionState.Transferring && it.totalBytesTransferred > 0L }
             }
+            senderEngine.togglePauseResume()
+            withTimeout(2_000) {
+                senderEngine.state.first { it is TransferSessionState.Transferring && it.isPaused }
+            }
             val writesBeforeAdd = writeThreads.size
 
             // Invoke addFilesToActiveQueue from the simulated UI/main thread.
             val added = withContext(callerDispatcher) {
                 senderEngine.addFilesToActiveQueue(listOf(item2))
             }
-            assertTrue(added)
+            assertTrue("Expected addFilesToActiveQueue to return true while paused", added)
             val addWriteThreads = writeThreads.drop(writesBeforeAdd)
             assertTrue("Expected control socket write during queue add", addWriteThreads.isNotEmpty())
             assertTrue(
                 "Expected all queue-add socket writes on ldx-io-thread, got $addWriteThreads",
                 addWriteThreads.all { it == "ldx-io-thread" },
             )
+            senderEngine.togglePauseResume()
 
             val receiverDone = withTimeout(15_000) {
                 receiverEngine.state.first { it is TransferSessionState.Completed || it is TransferSessionState.Failed }
