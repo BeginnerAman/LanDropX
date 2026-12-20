@@ -6,6 +6,11 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -226,167 +231,176 @@ fun LanDropXAppRoot(container: AppContainer) {
         }
     }
 
-    when (currentRoute) {
-        AppScreenRoute.HOME -> {
-            val modal = homeState.modalState
-            if (modal is HomeModalState.ReadyProceed) {
-                LaunchedEffect(modal) {
-                    homeViewModel.onDismissModal()
-                    when (modal.role) {
-                        TransferEntryRole.SEND -> currentRoute = AppScreenRoute.PICKER
-                        TransferEntryRole.RECEIVE -> {
-                            connectViewModel.startSession(TransferRole.RECEIVER)
-                            currentRoute = AppScreenRoute.CONNECT
-                        }
-                        TransferEntryRole.LAPTOP -> {
-                            laptopViewModel.ensureServerStarted()
-                            currentRoute = AppScreenRoute.LAPTOP
-                        }
-                    }
+    val readyModal = homeState.modalState as? HomeModalState.ReadyProceed
+    LaunchedEffect(readyModal) {
+        if (currentRoute == AppScreenRoute.HOME && readyModal != null) {
+            homeViewModel.onDismissModal()
+            when (readyModal.role) {
+                TransferEntryRole.SEND -> currentRoute = AppScreenRoute.PICKER
+                TransferEntryRole.RECEIVE -> {
+                    connectViewModel.startSession(TransferRole.RECEIVER)
+                    currentRoute = AppScreenRoute.CONNECT
+                }
+                TransferEntryRole.LAPTOP -> {
+                    laptopViewModel.ensureServerStarted()
+                    currentRoute = AppScreenRoute.LAPTOP
                 }
             }
-
-            HomeScreen(
-                state = homeState,
-                onSendClick = {
-                    if (homeState.networkState is LocalNetworkState.Ready) {
-                        currentRoute = AppScreenRoute.PICKER
-                    } else {
-                        homeViewModel.onSendTapped()
-                    }
-                },
-                onReceiveClick = {
-                    if (homeState.networkState is LocalNetworkState.Ready) {
-                        connectViewModel.startSession(TransferRole.RECEIVER)
-                        currentRoute = AppScreenRoute.CONNECT
-                    } else {
-                        homeViewModel.onReceiveTapped()
-                    }
-                },
-                onLaptopClick = {
-                    if (homeState.networkState is LocalNetworkState.Ready) {
-                        laptopViewModel.ensureServerStarted()
-                        currentRoute = AppScreenRoute.LAPTOP
-                    } else {
-                        homeViewModel.onLaptopTapped()
-                    }
-                },
-                onSmartTextClick = { currentRoute = AppScreenRoute.SMART_TEXT },
-                onStatusPillClick = homeViewModel::onStatusPillTapped,
-                onDismissModal = homeViewModel::onDismissModal,
-            )
         }
+    }
 
-        AppScreenRoute.PICKER -> PayloadPickerScreen(
-            state = pickerState,
-            iconCache = container.appIconCache,
-            onBack = { currentRoute = AppScreenRoute.HOME },
-            onSelectTab = pickerViewModel::selectTab,
-            onSearchChange = pickerViewModel::updateSearchQuery,
-            onToggleApp = pickerViewModel::toggleAppSelection,
-            onUrisPicked = pickerViewModel::addPickedUris,
-            onRemoveFile = pickerViewModel::removePickedFile,
-            onContinueToQr = { payloads ->
-                connectViewModel.startSession(TransferRole.SENDER, payloads)
-                currentRoute = AppScreenRoute.CONNECT
-            },
-        )
-
-        AppScreenRoute.CONNECT -> ConnectScreen(
-            state = connectState,
-            onBack = {
-                connectViewModel.cancelConnecting()
-                currentRoute = if (connectState.transferRole == TransferRole.SENDER) {
-                    AppScreenRoute.PICKER
-                } else {
-                    AppScreenRoute.HOME
-                }
-            },
-            onToggleRoleSwap = connectViewModel::toggleCameraRoleSwap,
-            onQrScanned = connectViewModel::onQrScanned,
-            onCameraUnavailable = connectViewModel::onCameraUnavailable,
-            onOpenManualModal = connectViewModel::openManualModal,
-            onCloseManualModal = connectViewModel::closeManualModal,
-            onSubmitManual = connectViewModel::submitManualConnect,
-            onRetry = connectViewModel::clearErrorAndRetry,
-        )
-
-        AppScreenRoute.ACTIVE_TRANSFER -> {
-            val active = transferState as? TransferSessionState.Transferring
-            if (active != null) {
-                ActiveTransferScreen(
-                    state = active,
-                    smartTextEntries = smartTextState.entries,
-                    onSendSmartText = { raw -> container.smartTextSyncManager.publishLocalText(raw) },
-                    onPauseResumeClick = { container.transferEngine.togglePauseResume() },
-                    onAddFilesPicked = { uris ->
-                        uiScope.launch {
-                            val resolved = container.fileUriResolver.resolveOutgoingUris(uris)
-                            if (resolved.isNotEmpty()) {
-                                container.transferEngine.addFilesToActiveQueue(resolved)
-                            }
+    AnimatedContent(
+        targetState = currentRoute,
+        transitionSpec = {
+            fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
+                fadeOut(animationSpec = tween(durationMillis = 140))
+        },
+        label = "screen_transition",
+    ) { route ->
+        when (route) {
+            AppScreenRoute.HOME -> {
+                HomeScreen(
+                    state = homeState,
+                    onSendClick = {
+                        if (homeState.networkState is LocalNetworkState.Ready) {
+                            currentRoute = AppScreenRoute.PICKER
+                        } else {
+                            homeViewModel.onSendTapped()
                         }
                     },
-                    onSkipFileClick = { fileId -> container.transferEngine.skipQueuedFile(fileId) },
-                    onCancelClick = { container.transferEngine.cancelTransfer() },
-                )
-            } else {
-                TransferOutcomeScreen(
-                    state = transferState,
-                    adSlotController = container.adSlotController,
-                    iconCache = container.appIconCache,
-                    sessionKey = "outcome-$outcomeSessionCounter",
-                    onRepeatActionClick = repeatFromOutcome,
-                    onDoneClick = exitOutcomeToHome,
+                    onReceiveClick = {
+                        if (homeState.networkState is LocalNetworkState.Ready) {
+                            connectViewModel.startSession(TransferRole.RECEIVER)
+                            currentRoute = AppScreenRoute.CONNECT
+                        } else {
+                            homeViewModel.onReceiveTapped()
+                        }
+                    },
+                    onLaptopClick = {
+                        if (homeState.networkState is LocalNetworkState.Ready) {
+                            laptopViewModel.ensureServerStarted()
+                            currentRoute = AppScreenRoute.LAPTOP
+                        } else {
+                            homeViewModel.onLaptopTapped()
+                        }
+                    },
+                    onSmartTextClick = { currentRoute = AppScreenRoute.SMART_TEXT },
+                    onStatusPillClick = homeViewModel::onStatusPillTapped,
+                    onDismissModal = homeViewModel::onDismissModal,
                 )
             }
+
+            AppScreenRoute.PICKER -> PayloadPickerScreen(
+                state = pickerState,
+                iconCache = container.appIconCache,
+                onBack = { currentRoute = AppScreenRoute.HOME },
+                onSelectTab = pickerViewModel::selectTab,
+                onSearchChange = pickerViewModel::updateSearchQuery,
+                onToggleApp = pickerViewModel::toggleAppSelection,
+                onUrisPicked = pickerViewModel::addPickedUris,
+                onRemoveFile = pickerViewModel::removePickedFile,
+                onContinueToQr = { payloads ->
+                    connectViewModel.startSession(TransferRole.SENDER, payloads)
+                    currentRoute = AppScreenRoute.CONNECT
+                },
+            )
+
+            AppScreenRoute.CONNECT -> ConnectScreen(
+                state = connectState,
+                onBack = {
+                    connectViewModel.cancelConnecting()
+                    currentRoute = if (connectState.transferRole == TransferRole.SENDER) {
+                        AppScreenRoute.PICKER
+                    } else {
+                        AppScreenRoute.HOME
+                    }
+                },
+                onToggleRoleSwap = connectViewModel::toggleCameraRoleSwap,
+                onQrScanned = connectViewModel::onQrScanned,
+                onCameraUnavailable = connectViewModel::onCameraUnavailable,
+                onOpenManualModal = connectViewModel::openManualModal,
+                onCloseManualModal = connectViewModel::closeManualModal,
+                onSubmitManual = connectViewModel::submitManualConnect,
+                onRetry = connectViewModel::clearErrorAndRetry,
+            )
+
+            AppScreenRoute.ACTIVE_TRANSFER -> {
+                val active = transferState as? TransferSessionState.Transferring
+                if (active != null) {
+                    ActiveTransferScreen(
+                        state = active,
+                        smartTextEntries = smartTextState.entries,
+                        onSendSmartText = { raw -> container.smartTextSyncManager.publishLocalText(raw) },
+                        onPauseResumeClick = { container.transferEngine.togglePauseResume() },
+                        onAddFilesPicked = { uris ->
+                            uiScope.launch {
+                                val resolved = container.fileUriResolver.resolveOutgoingUris(uris)
+                                if (resolved.isNotEmpty()) {
+                                    container.transferEngine.addFilesToActiveQueue(resolved)
+                                }
+                            }
+                        },
+                        onSkipFileClick = { fileId -> container.transferEngine.skipQueuedFile(fileId) },
+                        onCancelClick = { container.transferEngine.cancelTransfer() },
+                    )
+                } else {
+                    TransferOutcomeScreen(
+                        state = transferState,
+                        adSlotController = container.adSlotController,
+                        iconCache = container.appIconCache,
+                        sessionKey = "outcome-$outcomeSessionCounter",
+                        onRepeatActionClick = repeatFromOutcome,
+                        onDoneClick = exitOutcomeToHome,
+                    )
+                }
+            }
+
+            AppScreenRoute.OUTCOME -> TransferOutcomeScreen(
+                state = transferState,
+                adSlotController = container.adSlotController,
+                iconCache = container.appIconCache,
+                sessionKey = "outcome-$outcomeSessionCounter",
+                onRepeatActionClick = repeatFromOutcome,
+                onDoneClick = exitOutcomeToHome,
+            )
+
+            AppScreenRoute.LAPTOP -> LaptopModeScreen(
+                state = laptopState,
+                iconCache = container.appIconCache,
+                onEnsureStarted = laptopViewModel::ensureServerStarted,
+                onStopAndBack = {
+                    laptopViewModel.stopServer()
+                    currentRoute = AppScreenRoute.HOME
+                },
+                onTogglePairing = laptopViewModel::togglePairingRequired,
+                onOpenScanner = laptopViewModel::openQrScanner,
+                onCloseScanner = laptopViewModel::closeQrScanner,
+                onQrScanned = laptopViewModel::onLaptopQrScanned,
+                onApprovePending = laptopViewModel::approvePendingBrowsers,
+                onAddSharedUris = laptopViewModel::addSharedUris,
+                onClearShared = laptopViewModel::clearSharedFiles,
+                onCancelActiveTransfer = laptopViewModel::cancelActiveHttpTransfer,
+                onFeedback = laptopViewModel::showFeedback,
+            )
+
+            AppScreenRoute.SMART_TEXT -> SmartTextScreen(
+                state = smartTextState,
+                onBack = {
+                    smartTextViewModel.disconnectPeer()
+                    currentRoute = AppScreenRoute.HOME
+                },
+                onTextChange = smartTextViewModel::updateComposerText,
+                onSendClick = smartTextViewModel::sendNote,
+                onShowQrHost = smartTextViewModel::startQrHost,
+                onOpenScanner = smartTextViewModel::openScanner,
+                onCloseScanner = smartTextViewModel::closeScanner,
+                onPeerQrScanned = smartTextViewModel::onPeerQrScanned,
+                onOpenManualModal = smartTextViewModel::openManualModal,
+                onCloseManualModal = smartTextViewModel::closeManualModal,
+                onSubmitManual = smartTextViewModel::submitManualConnect,
+                onDisconnectPeer = smartTextViewModel::disconnectPeer,
+                onShowNotice = smartTextViewModel::showTransientNotice,
+            )
         }
-
-        AppScreenRoute.OUTCOME -> TransferOutcomeScreen(
-            state = transferState,
-            adSlotController = container.adSlotController,
-            iconCache = container.appIconCache,
-            sessionKey = "outcome-$outcomeSessionCounter",
-            onRepeatActionClick = repeatFromOutcome,
-            onDoneClick = exitOutcomeToHome,
-        )
-
-        AppScreenRoute.LAPTOP -> LaptopModeScreen(
-            state = laptopState,
-            iconCache = container.appIconCache,
-            onEnsureStarted = laptopViewModel::ensureServerStarted,
-            onStopAndBack = {
-                laptopViewModel.stopServer()
-                currentRoute = AppScreenRoute.HOME
-            },
-            onTogglePairing = laptopViewModel::togglePairingRequired,
-            onOpenScanner = laptopViewModel::openQrScanner,
-            onCloseScanner = laptopViewModel::closeQrScanner,
-            onQrScanned = laptopViewModel::onLaptopQrScanned,
-            onApprovePending = laptopViewModel::approvePendingBrowsers,
-            onAddSharedUris = laptopViewModel::addSharedUris,
-            onClearShared = laptopViewModel::clearSharedFiles,
-            onCancelActiveTransfer = laptopViewModel::cancelActiveHttpTransfer,
-            onFeedback = laptopViewModel::showFeedback,
-        )
-
-        AppScreenRoute.SMART_TEXT -> SmartTextScreen(
-            state = smartTextState,
-            onBack = {
-                smartTextViewModel.disconnectPeer()
-                currentRoute = AppScreenRoute.HOME
-            },
-            onTextChange = smartTextViewModel::updateComposerText,
-            onSendClick = smartTextViewModel::sendNote,
-            onShowQrHost = smartTextViewModel::startQrHost,
-            onOpenScanner = smartTextViewModel::openScanner,
-            onCloseScanner = smartTextViewModel::closeScanner,
-            onPeerQrScanned = smartTextViewModel::onPeerQrScanned,
-            onOpenManualModal = smartTextViewModel::openManualModal,
-            onCloseManualModal = smartTextViewModel::closeManualModal,
-            onSubmitManual = smartTextViewModel::submitManualConnect,
-            onDisconnectPeer = smartTextViewModel::disconnectPeer,
-            onShowNotice = smartTextViewModel::showTransientNotice,
-        )
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -566,97 +567,200 @@ private fun SmartTextPeerPairingCard(
         SmartTextPeerState.Disconnected,
         is SmartTextPeerState.Error,
         -> {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
+            var showConnectSheet by remember { mutableStateOf(false) }
+
+            FlatGlassListRow(compact = true) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = stringResource(R.string.smart_text_pair_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LanDropColors.TextPrimary,
-                    )
-                    Text(
-                        text = if (peerState is SmartTextPeerState.Error) {
-                            peerState.message
-                        } else {
-                            stringResource(R.string.smart_text_pair_hint)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (peerState is SmartTextPeerState.Error) {
-                            LanDropColors.AccentDanger
-                        } else {
-                            LanDropColors.TextSecondary
-                        },
-                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
                     ) {
-                        OutlinedButton(
-                            onClick = onShowQrHost,
-                            modifier = Modifier.weight(1f).height(40.dp),
-                            shape = ComposerShape,
-                            border = BorderStroke(1.dp, LanDropColors.GlassElevatedBorder),
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lucide_qr_code),
-                                contentDescription = null,
-                                tint = LanDropColors.AccentPrimary,
-                                modifier = PillIconModifier,
-                            )
-                            Spacer(modifier = Modifier.size(5.dp))
-                            Text(
-                                text = stringResource(R.string.smart_text_show_qr),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LanDropColors.AccentPrimary,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                        Button(
-                            onClick = onScanClick,
-                            modifier = Modifier.weight(1f).height(40.dp),
-                            shape = ComposerShape,
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = LanDropColors.AccentPrimary,
-                                contentColor = LanDropColors.CanvasBg,
-                            ),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lucide_scan_line),
-                                contentDescription = null,
-                                modifier = PillIconModifier,
-                            )
-                            Spacer(modifier = Modifier.size(5.dp))
-                            Text(
-                                text = stringResource(R.string.smart_text_scan_phone),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpenManual,
-                            modifier = Modifier.height(40.dp),
-                            shape = ComposerShape,
-                            border = BorderStroke(1.dp, LanDropColors.GlassBorder),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.smart_text_manual_connect),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LanDropColors.TextSecondary,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(
+                                    if (peerState is SmartTextPeerState.Error) {
+                                        LanDropColors.AccentDanger
+                                    } else {
+                                        LanDropColors.TextMuted
+                                    },
+                                    CircleShape,
+                                ),
+                        )
+                        Text(
+                            text = if (peerState is SmartTextPeerState.Error) {
+                                peerState.message
+                            } else {
+                                stringResource(R.string.smart_text_not_paired)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (peerState is SmartTextPeerState.Error) {
+                                LanDropColors.AccentDanger
+                            } else {
+                                LanDropColors.TextSecondary
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Button(
+                        onClick = { showConnectSheet = true },
+                        modifier = Modifier.height(34.dp),
+                        shape = ActionPillShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = LanDropColors.AccentPrimarySubtle,
+                            contentColor = LanDropColors.AccentPrimary,
+                        ),
+                        border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.35f)),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.smart_text_connect),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LanDropColors.AccentPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
+            }
+
+            if (showConnectSheet) {
+                SmartTextConnectModal(
+                    onDismiss = { showConnectSheet = false },
+                    onShowQrHost = {
+                        showConnectSheet = false
+                        onShowQrHost()
+                    },
+                    onScanClick = {
+                        showConnectSheet = false
+                        onScanClick()
+                    },
+                    onOpenManual = {
+                        showConnectSheet = false
+                        onOpenManual()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartTextConnectModal(
+    onDismiss: () -> Unit,
+    onShowQrHost: () -> Unit,
+    onScanClick: () -> Unit,
+    onOpenManual: () -> Unit,
+) {
+    OpaqueModalDialog(onDismissRequest = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.smart_text_pair_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lucide_x),
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = LanDropColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.smart_text_pair_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = LanDropColors.TextSecondary,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Button(
+                onClick = onShowQrHost,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = ComposerShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LanDropColors.AccentPrimary,
+                    contentColor = LanDropColors.CanvasBg,
+                ),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lucide_qr_code),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.smart_text_show_qr),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            OutlinedButton(
+                onClick = onScanClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = ComposerShape,
+                border = BorderStroke(1.dp, LanDropColors.ModalBorder),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lucide_scan_line),
+                    contentDescription = null,
+                    tint = LanDropColors.TextPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.smart_text_scan_phone),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = LanDropColors.TextPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenManual,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = ComposerShape,
+                border = BorderStroke(1.dp, LanDropColors.ModalBorder),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lucide_keyboard),
+                    contentDescription = null,
+                    tint = LanDropColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = stringResource(R.string.smart_text_manual_connect),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = LanDropColors.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

@@ -15,7 +15,7 @@ import com.landropx.app.ui.theme.LanDropColors
 fun GlassCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 18.dp,
     borderColor: Color = if (elevated) LanDropColors.GlassElevatedBorder else LanDropColors.GlassBorder,
     containerColor: Color = if (elevated) LanDropColors.GlassElevated else LanDropColors.GlassSurface,
     onClick: (() -> Unit)? = null,

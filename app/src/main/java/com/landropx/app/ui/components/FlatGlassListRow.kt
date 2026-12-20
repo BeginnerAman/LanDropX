@@ -29,12 +29,12 @@ import com.landropx.app.core.storage.AppIconLruCache
 import com.landropx.app.core.storage.PayloadCategory
 import com.landropx.app.ui.theme.LanDropColors
 
-private val RowShape16 = RoundedCornerShape(16.dp)
-private val RowShape14 = RoundedCornerShape(14.dp)
+private val RowShape16 = RoundedCornerShape(14.dp)
+private val RowShape14 = RoundedCornerShape(12.dp)
 private val ThumbShape = RoundedCornerShape(10.dp)
 
 private val RowDefaultBorder = BorderStroke(1.dp, LanDropColors.GlassBorder)
-private val RowSelectedBorder = BorderStroke(1.dp, LanDropColors.AccentPrimary)
+private val RowSelectedBorder = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.65f))
 
 private val RowDefaultModifier = Modifier
     .clip(RowShape16)

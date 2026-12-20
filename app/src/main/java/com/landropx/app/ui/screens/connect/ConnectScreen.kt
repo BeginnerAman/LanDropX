@@ -65,6 +65,7 @@ import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
 import com.landropx.app.ui.theme.LanDropColors
 import com.landropx.app.ui.theme.TabularNumeralStyle
+import kotlinx.coroutines.delay
 
 @Composable
 fun ConnectScreen(
@@ -204,38 +205,70 @@ fun ConnectScreen(
                     }
                 }
 
-                // Mandatory One-Tap Broken-Camera Role Swap button (preserves transfer direction).
-                Button(
-                    onClick = onToggleRoleSwap,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = LanDropColors.GlassElevated,
-                        contentColor = LanDropColors.AccentPrimary,
-                    ),
-                    border = BorderStroke(1.dp, LanDropColors.GlassElevatedBorder),
+                // Compact side-by-side secondary options: QR/Scan swap + Manual IP/PIN.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val isScan = state.viewMode == ConnectViewMode.SCAN_QR
-                    Icon(
-                        painter = painterResource(
-                            if (isScan) R.drawable.ic_lucide_qr_code else R.drawable.ic_lucide_scan_line,
+                    Button(
+                        onClick = onToggleRoleSwap,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = LanDropColors.GlassElevated,
+                            contentColor = LanDropColors.TextPrimary,
                         ),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(10.dp))
-                    Text(
-                        text = stringResource(
-                            if (isScan) R.string.connect_switch_to_qr else R.string.connect_switch_to_scan,
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LanDropColors.AccentPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        border = BorderStroke(1.dp, LanDropColors.GlassElevatedBorder),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isScan) R.drawable.ic_lucide_qr_code else R.drawable.ic_lucide_scan_line,
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (isScan) R.string.connect_switch_to_qr else R.string.connect_switch_to_scan,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = LanDropColors.TextPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenManualModal,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        border = BorderStroke(1.dp, LanDropColors.GlassBorder),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lucide_keyboard),
+                            contentDescription = null,
+                            tint = LanDropColors.TextSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.connect_manual_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = LanDropColors.TextSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 Text(
@@ -247,34 +280,10 @@ fun ConnectScreen(
                         },
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = LanDropColors.TextSecondary,
+                    color = LanDropColors.TextMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
-
-                OutlinedButton(
-                    onClick = onOpenManualModal,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, LanDropColors.GlassBorder),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lucide_keyboard),
-                        contentDescription = null,
-                        tint = LanDropColors.TextSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(
-                        text = stringResource(R.string.connect_manual_button),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LanDropColors.TextPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
             }
         }
     }
@@ -291,6 +300,13 @@ fun ConnectScreen(
 private fun QrDisplaySection(state: ConnectUiState) {
     val context = LocalContext.current
     var copiedFeedback by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copiedFeedback) {
+        if (copiedFeedback) {
+            delay(2000L)
+            copiedFeedback = false
+        }
+    }
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),

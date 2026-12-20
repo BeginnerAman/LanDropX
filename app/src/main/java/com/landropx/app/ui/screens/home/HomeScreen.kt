@@ -23,24 +23,29 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.landropx.app.R
+import com.landropx.app.core.network.LocalNetworkState
 import com.landropx.app.core.network.WifiSettingsLauncher
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
 import com.landropx.app.ui.components.StatusPill
 import com.landropx.app.ui.theme.LanDropColors
+import com.landropx.app.ui.theme.TabularNumeralStyle
 
 @Composable
 fun HomeScreen(
@@ -67,18 +72,25 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 560.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 TopBrandBar(
                     state = state,
                     onStatusPillClick = onStatusPillClick,
                 )
 
+                Spacer(modifier = Modifier.height(28.dp))
+
+                Text(
+                    text = stringResource(R.string.home_tagline),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = LanDropColors.TextSecondary,
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     HomeActionCard(
                         title = stringResource(R.string.home_send_title),
@@ -97,29 +109,61 @@ fun HomeScreen(
                         elevated = false,
                         onClick = onReceiveClick,
                     )
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        HomeUtilityTile(
+                Spacer(modifier = Modifier.height(30.dp))
+
+                Text(
+                    text = stringResource(R.string.home_more_tools).uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LanDropColors.TextMuted,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 10.dp),
+                )
+
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    elevated = false,
+                    cornerRadius = 16.dp,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HomeToolRow(
                             title = stringResource(R.string.home_laptop_pill),
                             subtitle = stringResource(R.string.home_laptop_subtitle),
                             iconRes = R.drawable.ic_lucide_laptop,
-                            modifier = Modifier.weight(1f),
                             onClick = onLaptopClick,
                         )
-                        HomeUtilityTile(
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(1.dp)
+                                .background(LanDropColors.GlassBorder),
+                        )
+                        HomeToolRow(
                             title = stringResource(R.string.home_smart_text_title),
                             subtitle = stringResource(R.string.home_smart_text_subtitle),
                             iconRes = R.drawable.ic_lucide_message_square_text,
-                            modifier = Modifier.weight(1f),
                             onClick = onSmartTextClick,
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.weight(1f))
+
+                val readyNet = state.networkState as? LocalNetworkState.Ready
+                if (readyNet != null) {
+                    Text(
+                        text = stringResource(R.string.home_local_ip_caption, readyNet.ipv4),
+                        style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                        color = LanDropColors.TextMuted,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                    )
+                }
             }
         }
     }
@@ -182,41 +226,41 @@ private fun TopBrandBar(
 }
 
 @Composable
-private fun HomeUtilityTile(
+private fun HomeToolRow(
     title: String,
     subtitle: String,
     @DrawableRes iconRes: Int,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    GlassCard(
-        modifier = modifier,
-        elevated = false,
-        cornerRadius = 16.dp,
-        borderColor = LanDropColors.GlassBorder,
+    Surface(
         onClick = onClick,
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .background(LanDropColors.AccentPrimarySubtle, RoundedCornerShape(10.dp)),
+                    .size(38.dp)
+                    .background(LanDropColors.GlassElevated, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = LanDropColors.AccentPrimary,
+                    tint = LanDropColors.TextPrimary,
                     modifier = Modifier.size(18.dp),
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
@@ -234,6 +278,14 @@ private fun HomeUtilityTile(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Icon(
+                painter = painterResource(R.drawable.ic_lucide_arrow_left),
+                contentDescription = null,
+                tint = LanDropColors.TextMuted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { rotationZ = 180f },
+            )
         }
     }
 }
@@ -250,22 +302,22 @@ private fun HomeActionCard(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         elevated = elevated,
-        borderColor = accent.copy(alpha = 0.28f),
+        borderColor = if (elevated) LanDropColors.GlassElevatedBorder else LanDropColors.GlassBorder,
         onClick = onClick,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 28.dp),
+                .padding(horizontal = 20.dp, vertical = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(50.dp)
                     .background(
                         color = accent.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -273,23 +325,25 @@ private fun HomeActionCard(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = LanDropColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -52,7 +52,6 @@ import com.landropx.app.core.smarttext.SmartTextEntry
 import com.landropx.app.core.storage.TransferRole
 import com.landropx.app.core.transfer.QueueItemStatus
 import com.landropx.app.core.transfer.TransferFormatters
-import com.landropx.app.core.transfer.TransferPathMode
 import com.landropx.app.core.transfer.TransferQueueItemState
 import com.landropx.app.core.transfer.TransferSessionState
 import com.landropx.app.ui.components.GlassCard
@@ -299,54 +298,27 @@ fun ActiveTransferScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.transfer_queue_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                                if (state.activeStreams > 1) {
-                                    Text(
-                                        text = stringResource(R.string.transfer_streams_badge, state.activeStreams),
-                                        style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                                        color = LanDropColors.TextSecondary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                                state.activeTransferMode?.let { mode ->
-                                    Text(
-                                        text = stringResource(
-                                            if (mode == TransferPathMode.ZERO_COPY_CHANNEL) {
-                                                R.string.transfer_mode_zero_copy
-                                            } else {
-                                                R.string.transfer_mode_buffered
-                                            },
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = LanDropColors.AccentPrimary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
+                            Text(
+                                text = stringResource(R.string.transfer_queue_count, state.queueItems.size),
+                                style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
+                                color = LanDropColors.TextPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = { showTextSheet = true },
                                     shape = AddFilesShape,
                                     border = BorderStroke(1.dp, LanDropColors.GlassElevatedBorder),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     modifier = Modifier.height(34.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_lucide_message_square_text),
                                         contentDescription = null,
-                                        tint = LanDropColors.AccentPrimary,
+                                        tint = LanDropColors.TextPrimary,
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(modifier = Modifier.size(5.dp))
@@ -357,7 +329,7 @@ fun ActiveTransferScreen(
                                             stringResource(R.string.smart_text_transfer_pill)
                                         },
                                         style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                                        color = LanDropColors.AccentPrimary,
+                                        color = LanDropColors.TextPrimary,
                                         maxLines = 1,
                                         softWrap = false,
                                     )
@@ -367,19 +339,19 @@ fun ActiveTransferScreen(
                                     OutlinedButton(
                                         onClick = { addFilesLauncher.launch(arrayOf("*/*")) },
                                         shape = AddFilesShape,
-                                        border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.45f)),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        border = BorderStroke(1.dp, LanDropColors.AccentPrimary.copy(alpha = 0.4f)),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                         modifier = Modifier.height(34.dp),
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_lucide_plus),
                                             contentDescription = null,
                                             tint = LanDropColors.AccentPrimary,
-                                            modifier = Modifier.size(15.dp),
+                                            modifier = Modifier.size(14.dp),
                                         )
-                                        Spacer(modifier = Modifier.size(5.dp))
+                                        Spacer(modifier = Modifier.size(4.dp))
                                         Text(
-                                            text = stringResource(R.string.transfer_action_add_files),
+                                            text = stringResource(R.string.transfer_action_add_short),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = LanDropColors.AccentPrimary,
                                             maxLines = 1,

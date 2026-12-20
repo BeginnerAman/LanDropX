@@ -289,6 +289,20 @@ private fun AppsTabContent(
                     color = LanDropColors.TextMuted,
                 )
             },
+            trailingIcon = if (state.searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onSearchChange("") }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_lucide_x),
+                            contentDescription = stringResource(R.string.action_clear_search),
+                            tint = LanDropColors.TextSecondary,
+                            modifier = RemoveIconModifier,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
             shape = PillShape14,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = LanDropColors.TextPrimary,
@@ -424,25 +438,28 @@ private fun FilesTabContent(
         ) {
             GlassCard(
                 modifier = Modifier.weight(1f),
-                elevated = true,
-                cornerRadius = 16.dp,
+                elevated = false,
+                cornerRadius = 14.dp,
                 onClick = onPickDocuments,
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_lucide_file_text),
                         contentDescription = null,
                         tint = LanDropColors.AccentPrimary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = stringResource(R.string.picker_add_files),
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 2,
+                        maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -451,24 +468,27 @@ private fun FilesTabContent(
             GlassCard(
                 modifier = Modifier.weight(1f),
                 elevated = false,
-                cornerRadius = 16.dp,
+                cornerRadius = 14.dp,
                 onClick = onPickMedia,
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_lucide_image),
                         contentDescription = null,
                         tint = LanDropColors.AccentSuccess,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = stringResource(R.string.picker_add_media),
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 2,
+                        maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

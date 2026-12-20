@@ -61,7 +61,7 @@ fun OpaqueModalDialog(
                         indication = null,
                         onClick = {},
                     ),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = LanDropColors.ModalSurface,
                 border = BorderStroke(1.dp, LanDropColors.ModalBorder),
             ) {

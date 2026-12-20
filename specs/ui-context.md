@@ -1,19 +1,19 @@
 # LanDropX v2 — UI/UX & Visual Context
 
-## §1. Aesthetic & Performance: GPU-Lightweight Dark Liquid Glass
-- **Theme Mode:** Dark-first single cohesive theme (no light-mode clutter).
+## §1. Aesthetic & Performance: Matte Dark Utility (Zero Gradient Clutter)
+- **Theme Mode:** Dark-first single cohesive matte theme (no light-mode clutter, zero radial/color-blob gradients, zero live `Modifier.blur()`).
 - **Color Tokens:**
-  - `CanvasBg`: `#0B0F17` (deep obsidian background with subtle static radial gradient accents — **zero live `Modifier.blur()`**).
-  - `GlassSurface`: `#121826` at `0.82f` alpha + `1.dp` border `#FFFFFF` at `0.12f` alpha.
-  - `GlassElevated`: `#182235` at `0.88f` alpha + `1.dp` border `#38BDF8` at `0.24f` alpha.
-  - `ModalScrim`: `Color.Black.copy(alpha = 0.76f)` (strictly `>= 0.72f`).
-  - `ModalSurface`: `#111827` at `0.97f` alpha (strictly `0.96f–0.98f`) + `1.dp` border `#FFFFFF` at `0.14f` alpha.
-  - `AccentPrimary`: `#38BDF8` (Electric Cyan)
+  - `CanvasBg`: `#0A0D12` (pure solid matte charcoal-black — zero neon/radial gradient accents).
+  - `GlassSurface`: `#131720` solid opaque surface + `1.dp` neutral hairline border `#FFFFFF` at `0.07f` alpha.
+  - `GlassElevated`: `#191F2B` solid elevated surface + `1.dp` neutral hairline border `#FFFFFF` at `0.11f` alpha.
+  - `ModalScrim`: `Color.Black.copy(alpha = 0.78f)` (strictly `>= 0.72f`).
+  - `ModalSurface`: `#12161F` solid opaque (`0.98f` alpha) + `1.dp` border `#FFFFFF` at `0.12f` alpha.
+  - `AccentPrimary`: `#38BDF8` (Electric Cyan — reserved strictly for primary CTAs, progress bars, active states & focus rings; never blanket card borders)
   - `AccentSuccess`: `#34D399` (Emerald)
   - `AccentWarning`: `#FBBF24` (Amber)
   - `AccentDanger`: `#FB7185` (Rose)
   - `TextPrimary`: `#F8FAFC`, `TextSecondary`: `#94A3B8`, `TextMuted`: `#64748B`.
-- **Corner Radii:** Cards `20.dp`, Buttons `14.dp`, Pills `999.dp`, Modals `24.dp`.
+- **Corner Radii:** Cards `18.dp`, Buttons `12.dp`, Pills `999.dp`, Modals `22.dp`.
 
 ## §2. Strict Icon, Copy & Modal Readability Rules
 ### §2.1 100% Custom Lucide Vector Icons (Zero Emojis)

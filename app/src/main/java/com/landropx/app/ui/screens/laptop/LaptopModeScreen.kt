@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -186,47 +187,45 @@ fun LaptopModeScreen(
                     return@Column
                 }
 
-                // Server URL & Pairing Card
+                // Server URL & Pairing Card (progressive disclosure for minimal clutter)
                 GlassCard(modifier = Modifier.fillMaxWidth(), elevated = true) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lucide_laptop),
-                                contentDescription = null,
-                                tint = if (server.isRunning) LanDropColors.AccentSuccess else LanDropColors.AccentPrimary,
-                                modifier = Modifier.size(18.dp),
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(
+                                        if (server.isRunning) LanDropColors.AccentSuccess else LanDropColors.AccentWarning,
+                                        CircleShape,
+                                    ),
                             )
                             Text(
                                 text = stringResource(
                                     if (server.isRunning) R.string.laptop_status_running else R.string.laptop_status_stopped,
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (server.isRunning) LanDropColors.AccentSuccess else LanDropColors.TextSecondary,
+                                color = LanDropColors.TextPrimary,
                             )
                         }
 
-                        Text(
-                            text = stringResource(R.string.laptop_open_browser_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LanDropColors.TextSecondary,
-                        )
-
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(PillShape)
-                                .background(LanDropColors.CanvasBg.copy(alpha = 0.72f), PillShape)
+                                .background(LanDropColors.CanvasBg, PillShape)
                                 .border(BorderStroke(1.dp, LanDropColors.GlassBorder), PillShape)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = server.serverUrl.ifBlank { "http://..." },
@@ -235,14 +234,9 @@ fun LaptopModeScreen(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OutlinedButton(
+                            Button(
                                 onClick = {
                                     if (server.serverUrl.isNotBlank()) {
                                         copyUrlToClipboard(context, server.serverUrl)
@@ -250,61 +244,42 @@ fun LaptopModeScreen(
                                     }
                                 },
                                 enabled = server.serverUrl.isNotBlank(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                shape = PillShape,
+                                shape = ActionChipShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(34.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = LanDropColors.GlassElevated,
+                                    contentColor = LanDropColors.TextPrimary,
+                                ),
                                 border = BorderStroke(1.dp, LanDropColors.GlassElevatedBorder),
-                                contentPadding = PaddingValues(horizontal = 10.dp),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_lucide_copy),
                                     contentDescription = null,
-                                    tint = LanDropColors.AccentPrimary,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
-                                Spacer(modifier = Modifier.size(6.dp))
+                                Spacer(modifier = Modifier.size(5.dp))
                                 Text(
                                     text = stringResource(R.string.laptop_copy_url),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = LanDropColors.AccentPrimary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-
-                            Button(
-                                onClick = {
-                                    if (hasCameraPerm) {
-                                        onOpenScanner()
-                                    } else {
-                                        cameraPermLauncher.launch(Manifest.permission.CAMERA)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                shape = PillShape,
-                                contentPadding = PaddingValues(horizontal = 10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = LanDropColors.AccentPrimary,
-                                    contentColor = LanDropColors.CanvasBg,
-                                ),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_lucide_scan_line),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text(
-                                    text = stringResource(R.string.laptop_scan_qr),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     softWrap = false,
                                 )
                             }
                         }
+
+                        Text(
+                            text = stringResource(R.string.laptop_open_browser_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LanDropColors.TextMuted,
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(LanDropColors.GlassBorder),
+                        )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -321,7 +296,7 @@ fun LaptopModeScreen(
                                     text = stringResource(R.string.laptop_qr_hint),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = LanDropColors.TextSecondary,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -333,6 +308,40 @@ fun LaptopModeScreen(
                                     checkedTrackColor = LanDropColors.AccentPrimary,
                                 ),
                             )
+                        }
+
+                        if (server.pairingRequired) {
+                            Button(
+                                onClick = {
+                                    if (hasCameraPerm) {
+                                        onOpenScanner()
+                                    } else {
+                                        cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp),
+                                shape = PillShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = LanDropColors.AccentPrimary,
+                                    contentColor = LanDropColors.CanvasBg,
+                                ),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_lucide_scan_line),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(
+                                    text = stringResource(R.string.laptop_scan_qr),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
 
                         if (server.pairingRequired && server.pendingPairingTokens.isNotEmpty()) {
