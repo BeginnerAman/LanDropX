@@ -69,6 +69,7 @@ import com.landropx.app.core.smarttext.SmartTextEntity
 import com.landropx.app.core.smarttext.SmartTextEntry
 import com.landropx.app.core.smarttext.SmartTextPeerState
 import com.landropx.app.core.transfer.TransferFormatters
+import com.landropx.app.ui.components.EmptyStateView
 import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
@@ -301,10 +302,10 @@ fun SmartTextScreen(
                             .weight(1f),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = stringResource(R.string.smart_text_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = LanDropColors.TextMuted,
+                        EmptyStateView(
+                            iconRes = R.drawable.ic_lucide_message_square_text,
+                            title = stringResource(R.string.smart_text_empty_title),
+                            subtitle = stringResource(R.string.smart_text_empty),
                         )
                     }
                 } else {

@@ -333,10 +333,12 @@ fun LanDropXAppRoot(container: AppContainer) {
                         onSendSmartText = { raw -> container.smartTextSyncManager.publishLocalText(raw) },
                         onPauseResumeClick = { container.transferEngine.togglePauseResume() },
                         onAddFilesPicked = { uris ->
-                            uiScope.launch {
-                                val resolved = container.fileUriResolver.resolveOutgoingUris(uris)
-                                if (resolved.isNotEmpty()) {
-                                    container.transferEngine.addFilesToActiveQueue(resolved)
+                            uiScope.launch(container.dispatchers.io) {
+                                runCatching {
+                                    val resolved = container.fileUriResolver.resolveOutgoingUris(uris)
+                                    if (resolved.isNotEmpty()) {
+                                        container.transferEngine.addFilesToActiveQueue(resolved)
+                                    }
                                 }
                             }
                         },

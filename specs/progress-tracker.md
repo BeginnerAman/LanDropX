@@ -131,4 +131,13 @@
 - [x] **Active Transfer Declutter:** Queue header slimmed to `Queue (N)` + `Text` & `+ Add` only (removed dev jargon badges `Zero-Copy`, `Buffered`, `streams` from main row).
 - [x] **Connect & Payload Picker Polish:** Side-by-side swap/manual action pills + auto-resetting `"Copied"` feedback on Connect; search clear button + crisp short labels (`Files`, `Photos & Videos`, `Continue`) on Payload Picker.
 - [x] **Transitions & Web UI CSS:** Smooth `AnimatedContent` route transitions in `LanDropXAppRoot.kt` + matte solid dark CSS in `assets/web/index.html` (zero radial gradients, zero JS/API logic changes).
-- [ ] **Verification & Cloud Build:** Verify zero backend files modified, push to GitHub `main`, wait for green CI (`testDebugUnitTest`, `lintDebug`, `assembleDebug`), and provide APK download link.
+- [x] **Verification & Cloud Build:** Verified zero backend files modified, pushed `d04cb02` to GitHub `main`, CI run `50576669063` green (`testDebugUnitTest`, `lintDebug`, `assembleDebug`).
+
+---
+
+## Phase 8: Active Transfer Add-Files Crash Fix & Professional Empty States
+- [x] Fix `NetworkOnMainThreadException` crash when adding files mid-transfer (`withContext(dispatchers.io)` on `addFilesToActiveQueue` & `sendControlFrameOrThrow`, safe IO/cancellation handling, `dispatchChannel` close race guard, `handleLocalSkipEffects` moved to IO scope).
+- [x] Add JVM regression tests verifying `addFilesToActiveQueue` dispatches onto `dispatchers.io` and never throws uncaught errors on finished/disconnected sessions.
+- [x] Add reusable `EmptyStateView` component (`ui/components/EmptyStateView.kt`) matching the matte dark theme.
+- [x] Replace raw unaligned empty-state texts in `PayloadPickerScreen` (Files tab — fixing `"Pick documents, archives..."` + hiding empty state during `isResolvingUris`; Apps tab — search-aware empty state), `SmartTextScreen`, and `LaptopModeScreen`.
+- [ ] Push to GitHub `main`, verify green CI (`testDebugUnitTest`, `lintDebug`, `assembleDebug`), and share new APK download link.

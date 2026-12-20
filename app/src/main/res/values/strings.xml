@@ -30,11 +30,16 @@
     <string name="picker_tab_apps">Apps (.apk)</string>
     <string name="picker_tab_files">Files &amp; Media</string>
     <string name="picker_search_apps">Search installed apps</string>
-    <string name="picker_no_apps">No launchable user apps found.</string>
+    <string name="picker_no_apps">No apps found</string>
+    <string name="picker_no_apps_subtitle">Installed apps appear here.</string>
+    <string name="picker_no_apps_search_title">No matching apps</string>
+    <string name="picker_no_apps_search_subtitle">Try a different app name.</string>
     <string name="picker_split_apk_badge">Base APK (split app)</string>
     <string name="picker_add_files">Files</string>
     <string name="picker_add_media">Photos &amp; Videos</string>
-    <string name="picker_empty_files">Pick documents, archives, .apk files, photos, or videos to send.</string>
+    <string name="picker_empty_files_title">No files selected</string>
+    <string name="picker_empty_files">Choose files, photos, or videos above.</string>
+    <string name="picker_adding_files">Adding files…</string>
     <string name="picker_selected_summary">%1$d selected · %2$s</string>
     <string name="picker_continue_qr">Continue</string>
 
@@ -123,7 +128,8 @@
     <string name="laptop_shared_files_title">Shared to Laptop</string>
     <string name="laptop_add_files">Add Files</string>
     <string name="laptop_clear_files">Clear</string>
-    <string name="laptop_no_shared_files">No files shared yet.</string>
+    <string name="laptop_no_shared_files_title">Nothing shared yet</string>
+    <string name="laptop_no_shared_files">Tap Add Files to share with your browser.</string>
     <string name="laptop_received_title">Received</string>
     <string name="laptop_qr_approved_feedback">Browser session paired and approved.</string>
     <string name="laptop_qr_invalid_feedback">Not a valid LanDropX laptop pairing QR.</string>
@@ -135,7 +141,8 @@
     <string name="smart_text_byte_counter">%1$s / 16 KB</string>
     <string name="smart_text_send">Send</string>
     <string name="smart_text_too_large">Note exceeds the 16 KB local sync limit.</string>
-    <string name="smart_text_empty">Notes, OTPs, and links you send appear here.</string>
+    <string name="smart_text_empty_title">No notes yet</string>
+    <string name="smart_text_empty">Send a note, link, or OTP above.</string>
     <string name="smart_text_peer_connected">Peer connected · live sync</string>
     <string name="smart_text_laptop_active">Synced with Laptop Mode</string>
     <string name="smart_text_local_ready">Local only</string>

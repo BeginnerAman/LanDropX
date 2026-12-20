@@ -47,6 +47,7 @@ import com.landropx.app.core.storage.OutgoingPayloadItem
 import com.landropx.app.core.storage.PayloadCategory
 import com.landropx.app.ui.components.AsyncAppIconThumb
 import com.landropx.app.ui.components.AsyncMediaThumb
+import com.landropx.app.ui.components.EmptyStateView
 import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
@@ -324,10 +325,22 @@ private fun AppsTabContent(
             }
 
             state.filteredApps.isEmpty() -> {
+                val isSearching = state.searchQuery.isNotBlank()
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.picker_no_apps),
-                        style = MaterialTheme.typography.bodyMedium,
+                    EmptyStateView(
+                        iconRes = R.drawable.ic_lucide_package,
+                        title = stringResource(
+                            if (isSearching) R.string.picker_no_apps_search_title else R.string.picker_no_apps,
+                        ),
+                        subtitle = stringResource(
+                            if (isSearching) R.string.picker_no_apps_search_subtitle else R.string.picker_no_apps_subtitle,
+                        ),
+                        actionLabel = if (isSearching) stringResource(R.string.action_clear_search) else null,
+                        onActionClick = if (isSearching) {
+                            { onSearchChange("") }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -495,39 +508,61 @@ private fun FilesTabContent(
             }
         }
 
-        if (state.isResolvingUris) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    color = LanDropColors.AccentPrimary,
-                    modifier = Modifier.size(28.dp),
-                )
+        when {
+            state.isResolvingUris && state.pickedFiles.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            color = LanDropColors.AccentPrimary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.picker_adding_files),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LanDropColors.TextSecondary,
+                        )
+                    }
+                }
             }
-        }
 
-        if (state.pickedFiles.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.picker_empty_files),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LanDropColors.TextSecondary,
-                )
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 8.dp),
-            ) {
-                items(
-                    items = state.pickedFiles,
-                    key = { it.payload.id },
-                    contentType = { it.payload.category },
-                ) { fileItem ->
-                    PickedFileRow(
-                        item = fileItem,
-                        iconCache = iconCache,
-                        thumbPx = thumbPx,
-                        onRemoveFile = onRemoveFile,
+            state.pickedFiles.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyStateView(
+                        iconRes = R.drawable.ic_lucide_folder_open,
+                        title = stringResource(R.string.picker_empty_files_title),
+                        subtitle = stringResource(R.string.picker_empty_files),
                     )
+                }
+            }
+
+            else -> {
+                if (state.isResolvingUris) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            color = LanDropColors.AccentPrimary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                ) {
+                    items(
+                        items = state.pickedFiles,
+                        key = { it.payload.id },
+                        contentType = { it.payload.category },
+                    ) { fileItem ->
+                        PickedFileRow(
+                            item = fileItem,
+                            iconCache = iconCache,
+                            thumbPx = thumbPx,
+                            onRemoveFile = onRemoveFile,
+                        )
+                    }
                 }
             }
         }

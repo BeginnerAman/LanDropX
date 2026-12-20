@@ -28,6 +28,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -128,15 +129,20 @@ class TransferEngine(
             if (control != null) {
                 sendControlFrameSafe(control, ControlFrame.QueueSkip(fileId))
             }
+            handleLocalSkipEffects(fileId)
         }
-        handleLocalSkipEffects(fileId)
     }
 
-    suspend fun addFilesToActiveQueue(newItems: List<OutgoingPayloadItem>): Boolean {
-        val runtime = senderRuntime ?: return false
-        if (newItems.isEmpty() || cancelTriggered.get()) return false
-        return runtime.enqueueFiles(newItems)
-    }
+    suspend fun addFilesToActiveQueue(newItems: List<OutgoingPayloadItem>): Boolean =
+        withContext(dispatchers.io) {
+            val runtime = senderRuntime ?: return@withContext false
+            if (newItems.isEmpty() || cancelTriggered.get()) return@withContext false
+            try {
+                runtime.enqueueFiles(newItems)
+            } catch (_: Throwable) {
+                false
+            }
+        }
 
     /**
      * Sends an offline Smart Text note over the active Phone-to-Phone TCP control channel
@@ -386,6 +392,18 @@ class TransferEngine(
 
         senderRuntime = object : SenderSessionRuntime {
             override suspend fun enqueueFiles(newItems: List<OutgoingPayloadItem>): Boolean {
+                val ackDeferred = CompletableDeferred<ControlFrame.QueueAddAck>()
+                if (!pendingQueueAddAck.compareAndSet(null, ackDeferred)) {
+                    return false
+                }
+                val alreadyClosed = synchronized(queueLock) { dispatchChannel.isClosedForSend }
+                if (alreadyClosed) {
+                    pendingQueueAddAck.set(null)
+                    inlineAlert.set("Transfer is already finishing.")
+                    emitProgress(true)
+                    return false
+                }
+
                 val entries = newItems.map { item ->
                     val id = nextFileId.incrementAndGet()
                     ManifestFileEntry(
@@ -396,10 +414,6 @@ class TransferEngine(
                         category = item.category,
                     ) to item
                 }
-                val ackDeferred = CompletableDeferred<ControlFrame.QueueAddAck>()
-                if (!pendingQueueAddAck.compareAndSet(null, ackDeferred)) {
-                    return false
-                }
                 try {
                     sendControlFrameOrThrow(
                         session.controlSocket,
@@ -408,17 +422,23 @@ class TransferEngine(
                     val ack = ackDeferred.await()
                     if (!ack.accepted) {
                         inlineAlert.set(
-                            if (ack.errorCode == ERROR_INSUFFICIENT_STORAGE) {
-                                "Not enough space on receiver for added files."
-                            } else {
-                                ack.errorCode.ifBlank { "Unable to add files to queue." }
+                            when (ack.errorCode) {
+                                ERROR_INSUFFICIENT_STORAGE ->
+                                    "Not enough space on receiver for added files."
+                                ERROR_SESSION_ENDED ->
+                                    "Unable to add files; connection ended."
+                                else ->
+                                    ack.errorCode.ifBlank { "Unable to add files to queue." }
                             },
                         )
                         emitProgress(true)
                         return false
                     }
                     synchronized(queueLock) {
-                        if (dispatchChannel.isClosedForSend) return false
+                        if (dispatchChannel.isClosedForSend) {
+                            inlineAlert.set("Transfer is already finishing.")
+                            return false
+                        }
                         for ((entry, item) in entries) {
                             val offset = (ack.resumeOffsets[entry.fileId] ?: 0L).coerceIn(0L, item.sizeBytes)
                             preResumedBytes.addAndGet(offset)
@@ -440,8 +460,17 @@ class TransferEngine(
                     inlineAlert.set(null)
                     emitProgress(true)
                     return true
+                } catch (_: Throwable) {
+                    inlineAlert.set("Unable to add files right now.")
+                    emitProgress(true)
+                    return false
                 } finally {
-                    pendingQueueAddAck.set(null)
+                    synchronized(queueLock) {
+                        pendingQueueAddAck.set(null)
+                        if (remainingTasks.get() == 0 && !dispatchChannel.isClosedForSend) {
+                            dispatchChannel.close()
+                        }
+                    }
                 }
             }
         }
@@ -493,7 +522,9 @@ class TransferEngine(
                     }
                 }
             } catch (_: Throwable) {
-                pendingQueueAddAck.get()?.cancel()
+                pendingQueueAddAck.get()?.complete(
+                    ControlFrame.QueueAddAck(accepted = false, errorCode = ERROR_SESSION_ENDED),
+                )
             }
         }
 
@@ -507,8 +538,10 @@ class TransferEngine(
                         if (fileId in skippedFileIds) {
                             updateQueueItem(fileId) { it.copy(status = QueueItemStatus.SKIPPED) }
                             completedOrDoneCount.incrementAndGet()
-                            if (remainingTasks.decrementAndGet() == 0) {
-                                synchronized(queueLock) { dispatchChannel.close() }
+                            synchronized(queueLock) {
+                                if (remainingTasks.decrementAndGet() == 0 && pendingQueueAddAck.get() == null) {
+                                    dispatchChannel.close()
+                                }
                             }
                             emitProgress(true)
                             continue
@@ -579,8 +612,10 @@ class TransferEngine(
                         } finally {
                             activeStreamByFileId.remove(fileId)
                             completedOrDoneCount.incrementAndGet()
-                            if (remainingTasks.decrementAndGet() == 0) {
-                                synchronized(queueLock) { dispatchChannel.close() }
+                            synchronized(queueLock) {
+                                if (remainingTasks.decrementAndGet() == 0 && pendingQueueAddAck.get() == null) {
+                                    dispatchChannel.close()
+                                }
                             }
                             emitProgress(true)
                         }
@@ -1102,16 +1137,20 @@ class TransferEngine(
     }
 
     private suspend fun sendControlFrameOrThrow(socket: Socket, frame: ControlFrame) {
-        controlWriteMutex.withLock {
-            WireProtocol.writeControlFrame(socket.getOutputStream(), frame)
+        withContext(dispatchers.io) {
+            controlWriteMutex.withLock {
+                WireProtocol.writeControlFrame(socket.getOutputStream(), frame)
+            }
         }
     }
 
     private suspend fun sendControlFrameSafe(socket: Socket, frame: ControlFrame) {
-        runCatching {
-            controlWriteMutex.withLock {
-                if (!socket.isClosed) {
-                    WireProtocol.writeControlFrame(socket.getOutputStream(), frame)
+        withContext(dispatchers.io) {
+            runCatching {
+                controlWriteMutex.withLock {
+                    if (!socket.isClosed) {
+                        WireProtocol.writeControlFrame(socket.getOutputStream(), frame)
+                    }
                 }
             }
         }
@@ -1130,6 +1169,7 @@ class TransferEngine(
     companion object {
         const val ERROR_INSUFFICIENT_STORAGE = "INSUFFICIENT_STORAGE"
         const val ERROR_CORRUPT_CHECKSUM = "CORRUPT_CHECKSUM"
+        const val ERROR_SESSION_ENDED = "SESSION_ENDED"
         private const val PROGRESS_THROTTLE_MS = 100L
 
         fun selectPrimaryDisplayItem(items: List<TransferQueueItemState>): TransferQueueItemState? {

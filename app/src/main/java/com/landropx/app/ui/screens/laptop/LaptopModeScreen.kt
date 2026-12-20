@@ -540,12 +540,40 @@ fun LaptopModeScreen(
 
                     if (server.offeredFiles.isEmpty()) {
                         item(key = "shared_empty", contentType = "empty_hint") {
-                            Text(
-                                text = stringResource(R.string.laptop_no_shared_files),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LanDropColors.TextMuted,
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            )
+                            FlatGlassListRow(compact = true) {
+                                Row(
+                                    modifier = RowInnerModifier,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .background(LanDropColors.CanvasBg, ActionChipShape)
+                                            .border(BorderStroke(1.dp, LanDropColors.GlassBorder), ActionChipShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_lucide_folder_open),
+                                            contentDescription = null,
+                                            tint = LanDropColors.TextMuted,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.laptop_no_shared_files_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = LanDropColors.TextPrimary,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.laptop_no_shared_files),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = LanDropColors.TextSecondary,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     } else {
                         items(
