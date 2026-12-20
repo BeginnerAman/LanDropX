@@ -416,7 +416,7 @@ class TransferEnginePhase3Test {
 
     @Test
     fun `addFilesToActiveQueue dispatches socket write onto io dispatcher instead of caller thread`() = runBlocking {
-        val ioExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "ldx-io-thread") }
+        val ioExecutor = Executors.newFixedThreadPool(6) { r -> Thread(r, "ldx-io-thread") }
         val callerExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "ldx-main-like-thread") }
         val ioDispatcher = ioExecutor.asCoroutineDispatcher()
         val callerDispatcher = callerExecutor.asCoroutineDispatcher()
