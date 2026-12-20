@@ -6,6 +6,9 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   release-build:
     name: R8 Release AAB & APK
@@ -27,6 +30,15 @@ jobs:
           gradle-version: '8.11.1'
           validate-wrappers: false
 
+      - name: Resolve release version label
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v2.0.0" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Decode release keystore when configured
         id: keystore
         env:
@@ -36,7 +48,7 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/release-keystore.jks"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "No KEYSTORE_BASE64 secret configured; building unsigned release artifacts."
+            echo "No KEYSTORE_BASE64 secret configured; signing installable release APK with debug key."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -46,6 +58,7 @@ jobs:
           LANDROPX_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           LANDROPX_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           LANDROPX_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          LANDROPX_ALLOW_DEBUG_SIGNING: ${{ steps.keystore.outputs.signed != 'true' && 'true' || 'false' }}
           LANDROPX_ADMOB_APP_ID: ${{ secrets.LANDROPX_ADMOB_APP_ID }}
           LANDROPX_ADMOB_BANNER_ID: ${{ secrets.LANDROPX_ADMOB_BANNER_ID }}
         run: gradle testReleaseUnitTest bundleRelease assembleRelease --no-daemon --stacktrace
@@ -54,11 +67,53 @@ jobs:
         if: always()
         run: rm -f "${{ github.workspace }}/release-keystore.jks"
 
+      - name: Prepare cleanly named release assets
+        id: assets
+        run: |
+          mkdir -p dist
+          APK_SRC=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          AAB_SRC=$(ls app/build/outputs/bundle/release/*.aab | head -n 1)
+          TAG="${{ steps.version.outputs.tag }}"
+          cp "$APK_SRC" "dist/LanDropX-${TAG}.apk"
+          cp "$AAB_SRC" "dist/LanDropX-${TAG}.aab"
+          ls -lh dist/
+
       - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: landropx-release-artifacts
-          path: |
-            app/build/outputs/bundle/release/*.aab
-            app/build/outputs/apk/release/*.apk
+          name: landropx-release-${{ steps.version.outputs.tag }}
+          path: dist/*
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            SIGN_NOTE="Signed with release keystore."
+          else
+            SIGN_NOTE="R8-optimized installable release APK (signed with test/debug key for direct sideloading until a Play Store upload keystore is configured in repository secrets)."
+          fi
+          cat > release-notes.md <<EOF
+          LanDropX ${TAG} — Offline Local Wi-Fi File Transfer, Laptop Mode & Smart Text
+
+          ## Highlights
+          - Solid matte dark theme with calm tinted buttons and smooth route transitions
+          - Sleek animated capsule progress bars (overall batch + per-file mini bar) and clear queue remove (X) icon
+          - Fixed mid-transfer Add Files crash (moved control socket write to IO dispatcher + queue race guard)
+          - Polished empty states across Picker, Smart Text, and Laptop Mode
+
+          ## Signing Note
+          ${SIGN_NOTE}
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/LanDropX-${TAG}.apk" "dist/LanDropX-${TAG}.aab" --clobber
+            gh release edit "$TAG" --title "LanDropX ${TAG}" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "dist/LanDropX-${TAG}.apk" "dist/LanDropX-${TAG}.aab" \
+              --title "LanDropX ${TAG}" \
+              --notes-file release-notes.md \
+              --latest
+          fi

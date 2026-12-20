@@ -13,6 +13,7 @@ android {
     val releaseKeyAlias = System.getenv("LANDROPX_KEY_ALIAS").orEmpty()
     val releaseKeyPassword = System.getenv("LANDROPX_KEY_PASSWORD").orEmpty()
     val hasReleaseKeystore = keystorePath.isNotBlank() && file(keystorePath).exists()
+    val allowDebugSigning = System.getenv("LANDROPX_ALLOW_DEBUG_SIGNING").equals("true", ignoreCase = true)
 
     val admobAppId = System.getenv("LANDROPX_ADMOB_APP_ID")
         ?.takeIf { it.isNotBlank() }
@@ -50,6 +51,8 @@ android {
             isShrinkResources = true
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (allowDebugSigning) {
+                signingConfig = signingConfigs.getByName("debug")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

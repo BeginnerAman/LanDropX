@@ -157,4 +157,11 @@
 - [x] Created reusable `TransferProgressBar` & `IndeterminateTransferProgressBar` (`ui/components/TransferProgressBar.kt`) with `6.dp` capsule, smooth `animateFloatAsState` (120ms), subtle `White @ 8%` track, and zero Material 3 trailing stop dot/gap.
 - [x] Update `ActiveTransferScreen.kt`: align main progress bar & `%` to overall batch progress (matching size text below), add `3.dp` mini per-file bar on active queue rows, and replace confusing `ic_lucide_skip_forward` (`▶|`) with clear `ic_lucide_x`.
 - [x] Update `LaptopModeScreen.kt` (smooth bar + real indeterminate when size unknown) and `assets/web/index.html` (`6px` sleek bar with smooth easing).
-- [ ] Push to GitHub `main`, verify green CI, and share new APK download link.
+- [x] Push to GitHub `main` (`ce568d0`), verified green CI (`50587566526` · `testDebugUnitTest`, `lintDebug`, `assembleDebug`).
+
+---
+
+## Phase 11: R8 Release APK Packaging & GitHub Release (`v2.0.0`)
+- [x] Added opt-in `LANDROPX_ALLOW_DEBUG_SIGNING` fallback in `app/build.gradle.kts` (uses release keystore whenever `KEYSTORE_BASE64` secret is set; falls back to debug key only when explicitly enabled for sideload builds).
+- [x] Updated `.github/workflows/release.yml` to rename artifacts to `LanDropX-v2.0.0.apk` / `LanDropX-v2.0.0.aab` and publish directly to GitHub Releases on `v*` tag push.
+- [ ] Push `main` + `v2.0.0` tag, verify green `release.yml` run, and share direct `LanDropX-v2.0.0.apk` download link.
