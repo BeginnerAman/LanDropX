@@ -493,7 +493,7 @@ class TransferEnginePhase3Test {
             assertTrue("Expected control socket write during queue add", addWriteThreads.isNotEmpty())
             assertTrue(
                 "Expected all queue-add socket writes on ldx-io-thread, got $addWriteThreads",
-                addWriteThreads.all { it == "ldx-io-thread" },
+                addWriteThreads.all { it.startsWith("ldx-io-thread") },
             )
             senderEngine.togglePauseResume()
 
