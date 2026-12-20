@@ -35,7 +35,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -50,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -71,8 +69,10 @@ import com.landropx.app.core.transfer.TransferFormatters
 import com.landropx.app.ui.components.AsyncMediaThumb
 import com.landropx.app.ui.components.FlatGlassListRow
 import com.landropx.app.ui.components.GlassCard
+import com.landropx.app.ui.components.IndeterminateTransferProgressBar
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.TintedActionDefaults
+import com.landropx.app.ui.components.TransferProgressBar
 import com.landropx.app.ui.screens.connect.QrScannerView
 import com.landropx.app.ui.screens.picker.categoryIconRes
 import com.landropx.app.ui.theme.LanDropColors
@@ -435,21 +435,15 @@ fun LaptopModeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val frac = if (active.totalBytes > 0L) {
-                                (active.bytesTransferred.toFloat() / active.totalBytes.toFloat()).coerceIn(0f, 1f)
+                            if (active.totalBytes > 0L) {
+                                val frac = (active.bytesTransferred.toFloat() / active.totalBytes.toFloat()).coerceIn(0f, 1f)
+                                TransferProgressBar(
+                                    progress = frac,
+                                    height = 6.dp,
+                                )
                             } else {
-                                0.5f
+                                IndeterminateTransferProgressBar(height = 6.dp)
                             }
-                            LinearProgressIndicator(
-                                progress = { frac },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(FullPillShape),
-                                color = LanDropColors.AccentPrimary,
-                                trackColor = LanDropColors.CanvasBg,
-                                strokeCap = StrokeCap.Round,
-                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,

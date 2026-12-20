@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,8 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +55,7 @@ import com.landropx.app.ui.components.GlassCard
 import com.landropx.app.ui.components.LiquidGlassBackground
 import com.landropx.app.ui.components.OpaqueModalDialog
 import com.landropx.app.ui.components.TintedActionDefaults
+import com.landropx.app.ui.components.TransferProgressBar
 import com.landropx.app.ui.screens.picker.categoryIconRes
 import com.landropx.app.ui.screens.smarttext.SmartTextEntryRow
 import com.landropx.app.ui.theme.LanDropColors
@@ -71,8 +69,8 @@ private val QueueRowModifier = Modifier
     .fillMaxWidth()
     .padding(vertical = 2.dp)
 private val QueueCategoryIconModifier = Modifier.size(18.dp)
-private val QueueSkipButtonModifier = Modifier.size(32.dp)
-private val QueueSkipIconModifier = Modifier.size(16.dp)
+private val QueueSkipButtonModifier = Modifier.size(36.dp)
+private val QueueSkipIconModifier = Modifier.size(15.dp)
 
 @Composable
 fun ActiveTransferScreen(
@@ -93,12 +91,14 @@ fun ActiveTransferScreen(
         }
     }
 
-    val fileProgress = if (state.currentFileTotalBytes > 0L) {
+    val overallProgress = if (state.totalBatchBytes > 0L) {
+        (state.totalBytesTransferred.toFloat() / state.totalBatchBytes.toFloat()).coerceIn(0f, 1f)
+    } else if (state.currentFileTotalBytes > 0L) {
         (state.currentFileBytesTransferred.toFloat() / state.currentFileTotalBytes.toFloat()).coerceIn(0f, 1f)
     } else {
         1f
     }
-    val percentText = String.format(Locale.US, "%d%%", (fileProgress * 100f).toInt())
+    val percentText = String.format(Locale.US, "%d%%", (overallProgress * 100f).toInt())
 
     LiquidGlassBackground {
         Box(
@@ -217,16 +217,11 @@ fun ActiveTransferScreen(
                             )
                         }
 
-                        // Row B: Smooth Progress Bar
-                        LinearProgressIndicator(
-                            progress = { fileProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(PillFullShape),
-                            color = if (state.isPaused) LanDropColors.AccentWarning else LanDropColors.AccentPrimary,
-                            trackColor = LanDropColors.CanvasBg,
-                            strokeCap = StrokeCap.Round,
+                        // Row B: Smooth overall batch progress bar (matches Row C total bytes)
+                        TransferProgressBar(
+                            progress = overallProgress,
+                            height = 6.dp,
+                            paused = state.isPaused,
                         )
 
                         // Row C: Dedicated Transferred Size row
@@ -604,53 +599,69 @@ private fun QueueRowItem(
 
     val skipHandler = remember(item.fileId, onSkipFileClick) { { onSkipFileClick(item.fileId) } }
     val metricTextStyle = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle)
+    val itemProgress = if (item.status == QueueItemStatus.ACTIVE && item.sizeBytes > 0L) {
+        (item.bytesTransferred.toFloat() / item.sizeBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        null
+    }
 
-    Row(
+    Column(
         modifier = QueueRowModifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(
-            painter = painterResource(categoryIconRes(item.category)),
-            contentDescription = null,
-            tint = statusColor,
-            modifier = QueueCategoryIconModifier,
-        )
-        Text(
-            text = item.name,
-            style = MaterialTheme.typography.bodyMedium,
-            color = LanDropColors.TextPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = item.formattedSize,
-            style = metricTextStyle,
-            color = LanDropColors.TextSecondary,
-            maxLines = 1,
-            softWrap = false,
-        )
-        Text(
-            text = statusLabel,
-            style = metricTextStyle,
-            color = statusColor,
-            maxLines = 1,
-            softWrap = false,
-        )
-        if (item.status == QueueItemStatus.PENDING || item.status == QueueItemStatus.ACTIVE) {
-            IconButton(
-                onClick = skipHandler,
-                modifier = QueueSkipButtonModifier,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lucide_skip_forward),
-                    contentDescription = stringResource(R.string.transfer_action_skip),
-                    tint = LanDropColors.TextSecondary,
-                    modifier = QueueSkipIconModifier,
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painter = painterResource(categoryIconRes(item.category)),
+                contentDescription = null,
+                tint = statusColor,
+                modifier = QueueCategoryIconModifier,
+            )
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = LanDropColors.TextPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = item.formattedSize,
+                style = metricTextStyle,
+                color = LanDropColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                text = statusLabel,
+                style = metricTextStyle,
+                color = statusColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (item.status == QueueItemStatus.PENDING || item.status == QueueItemStatus.ACTIVE) {
+                IconButton(
+                    onClick = skipHandler,
+                    modifier = QueueSkipButtonModifier,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lucide_x),
+                        contentDescription = stringResource(R.string.transfer_action_skip),
+                        tint = LanDropColors.TextMuted,
+                        modifier = QueueSkipIconModifier,
+                    )
+                }
             }
+        }
+        if (itemProgress != null) {
+            TransferProgressBar(
+                progress = itemProgress,
+                height = 3.dp,
+            )
         }
     }
 }

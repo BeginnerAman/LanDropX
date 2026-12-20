@@ -149,4 +149,12 @@
 - [x] Apply `TintedActionDefaults` across all 13 solid `#38BDF8` Compose buttons (`HomeScreen`, `PayloadPickerScreen`, `ConnectScreen`, `ActiveTransferScreen`, `TransferOutcomeScreen`, `LaptopModeScreen`, `SmartTextScreen`).
 - [x] Soften solid amber `Allow` pill in `LaptopModeScreen.kt` to `AccentWarningSubtle` + hairline border.
 - [x] Update Laptop Web UI `.btn` in `assets/web/index.html` to matching soft tinted style.
-- [ ] Push to GitHub `main`, verify green CI (`testDebugUnitTest`, `lintDebug`, `assembleDebug`), and share new APK download link.
+- [x] Push to GitHub `main` (`ee1f740`), verified green CI (`50585263213` · `testDebugUnitTest`, `lintDebug`, `assembleDebug`).
+
+---
+
+## Phase 10: Smooth Capsule Progress Bars & Clear Queue Skip Icon
+- [x] Created reusable `TransferProgressBar` & `IndeterminateTransferProgressBar` (`ui/components/TransferProgressBar.kt`) with `6.dp` capsule, smooth `animateFloatAsState` (120ms), subtle `White @ 8%` track, and zero Material 3 trailing stop dot/gap.
+- [x] Update `ActiveTransferScreen.kt`: align main progress bar & `%` to overall batch progress (matching size text below), add `3.dp` mini per-file bar on active queue rows, and replace confusing `ic_lucide_skip_forward` (`▶|`) with clear `ic_lucide_x`.
+- [x] Update `LaptopModeScreen.kt` (smooth bar + real indeterminate when size unknown) and `assets/web/index.html` (`6px` sleek bar with smooth easing).
+- [ ] Push to GitHub `main`, verify green CI, and share new APK download link.
